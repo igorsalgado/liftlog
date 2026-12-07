@@ -56,7 +56,7 @@ Uma tela de login e quatro telas principais ligadas por uma barra inferior fixa 
 | Migrations | Alembic | `render_as_batch=True` |
 | Banco | Turso (libSQL) em todos os ambientes | libSQL local (`turso dev` ou `libsql-server` no Docker); Turso Cloud em produção |
 | Login | Google Identity Services + google-auth | Sessão própria em cookie |
-| Dev local | Docker Compose + Makefile | Não roda em produção |
+| Dev local | Docker Compose + Makefile | Testes, lint e migrations também rodam em container (ADR-09); não roda em produção |
 | CI/CD | GitHub Actions + Vercel CLI | Testes → migrations → deploy |
 | Hospedagem | Vercel Hobby | Gratuito enquanto não for comercial |
 

@@ -1,0 +1,24 @@
+services:
+  db:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.32
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./.data/libsql:/var/lib/sqld
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - .:/app
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: http://db:8080
+    depends_on:
+      - db
+    ports:
+      - "8000:8000"
+    command: uvicorn api.index:app --host 0.0.0.0 --port 8000 --reload
