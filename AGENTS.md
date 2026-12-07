@@ -35,29 +35,25 @@ Leia nesta ordem antes de escrever código:
 
 ## Comandos
 
+Tudo roda em container (ADR-09): o `make` só embrulha `docker compose`. No host bastam `make` e Docker.
+
 ```bash
-make setup        # instala deps Python e Node
-make dev          # docker compose: libSQL local (turso dev) + api (uvicorn --reload) + web (vite)
-make test         # pytest + vitest
+make setup        # docker compose build (imagens de api e web com as dependências)
+make dev          # sobe db (libsql-server) + api (uvicorn --reload) + web (vite) em primeiro plano
+make up / down    # o mesmo em segundo plano, esperando a api ficar saudável / derruba tudo
+make test         # pytest (inclusive integração contra o db) + vitest
 make lint         # ruff check, ruff format --check, eslint, vue-tsc
-make fmt          # ruff format + eslint --fix
+make fmt          # ruff format + ruff check --fix + eslint --fix
 make migration m="mensagem"   # alembic revision --autogenerate
-make migrate      # alembic upgrade head na DATABASE_URL atual
+make migrate      # alembic upgrade head na DATABASE_URL do container
 make build        # build do front
 ```
 
 Rode `make lint test` antes de considerar qualquer tarefa pronta.
 
-**Tudo roda em container (ADR-09).** Testes, lint, migrations e servidor de dev rodam via Docker Compose, nunca direto no host. Enquanto o Makefile não existe (B-05), use os comandos equivalentes:
-
-```bash
-docker compose up -d db
-docker compose run --rm api ruff check .
-docker compose run --rm -e TEST_LIBSQL_URL=http://db:8080 api python -m pytest backend
-docker compose run --rm -w /app/backend api alembic upgrade head
-```
-
-Não escreva scripts nem caminhos específicos de Windows.
+- Nunca rode `pip`, `pytest`, `npm` ou `alembic` direto no host; use os alvos acima ou `docker compose run --rm api|web <comando>`.
+- Não escreva scripts nem caminhos específicos de Windows. No Git Bash, argumentos que começam com `/` viram caminho do Windows: evite-os nas receitas do Makefile (ou use `MSYS_NO_PATHCONV=1` num comando avulso).
+- Depois de mudar `package.json` ou `requirements*.txt`, rode `make setup` (ou `make dev`, que reconstrói e renova o volume do `node_modules`).
 
 ## Regras invioláveis
 

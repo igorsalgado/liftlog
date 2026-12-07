@@ -23,6 +23,17 @@ services:
     ports:
       - "8000:8000"
     command: uvicorn api.index:app --host 0.0.0.0 --port 8000 --reload
+    # /health runs SELECT 1, so a healthy api also means the db is reachable.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=2).status == 200 else 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
 
   web:
     build: ./web
@@ -33,7 +44,8 @@ services:
       API_PROXY_TARGET: http://api:8000
       CHOKIDAR_USEPOLLING: "true"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "5173:5173"
     command: npm run dev -- --host 0.0.0.0
