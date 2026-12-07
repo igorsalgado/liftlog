@@ -98,3 +98,7 @@ Comece por `AGENTS.md`, depois `docs/CONTRACT.md` (fonte da verdade) e `docs/BAC
 ## Fixtures
 
 `shared/fixtures/export_*.md` são a saída esperada byte a byte, geradas por `docs/reference/export_reference.py`. O `.gitattributes` força LF; no Windows, compare sem `\r` ao rodar o script de referência pelo terminal.
+
+## Licença
+
+[MIT](LICENSE) © 2026 Igor Salgado
