@@ -1,0 +1,9 @@
+target-version = "py312"
+line-length = 100
+exclude = ["node_modules", ".venv", "web/node_modules", "docs/reference"]
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[lint.isort]
+known-first-party = ["app"]
