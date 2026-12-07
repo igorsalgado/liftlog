@@ -18,8 +18,7 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 
 ## Pré-requisitos
 
-- Python 3.12 (`.python-version`) e Node 24 (`.nvmrc`)
-- Docker com Compose
+- Docker com Compose. Testes, lint, migrations e servidor de dev rodam em container (ADR-09); Python 3.12 e Node 24 vêm nas imagens (`.python-version` e `.nvmrc` registram as versões).
 - `make` (no Windows: `winget install ezwinports.make`)
 
 ## Setup

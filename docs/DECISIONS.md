@@ -25,3 +25,6 @@ Garantir testes e migrations antes de publicar. → `git.deploymentEnabled: fals
 
 ## ADR-08 — Vant 4 como biblioteca de componentes
 Componentes mobile prontos, leves e com tema escuro. → Vant + tokens próprios via ConfigProvider. → Evitar componentes que fujam do protótipo; o select de categoria é nativo.
+
+## ADR-09 — Desenvolvimento e testes em container
+O dono desenvolve no Windows, e o driver do `sqlalchemy-libsql` (`libsql-experimental`) só publica wheels para Linux e macOS: no Windows ele tenta compilar Rust e falha. Scripts e caminhos específicos de Windows também criariam um segundo ambiente para manter. → Tudo que roda código do projeto (testes, lint, migrations, servidor de dev) roda em container Linux via Docker Compose (`docker compose run --rm api …`; o Makefile do B-05 só embrulha esses comandos). O ambiente fica igual ao do CI e ao da Vercel (Linux, Python 3.12). → Docker é pré-requisito para desenvolver; nada de `.venv` no host como caminho oficial. Risco que continua: `libsql-experimental` e `sqlalchemy-libsql` estão sem release desde meados de 2025. O sucessor `libsql` (mesma API, com wheel para Windows) funcionou com um dialeto SQLAlchemy próprio de ~30 linhas num protótipo (arquivo local e `libsql-server` via HTTP); fica como plano B, a decidir numa ADR própria se o driver atual quebrar.
