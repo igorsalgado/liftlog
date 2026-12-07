@@ -1,0 +1,49 @@
+{
+  "description": "IDs determinísticos que front e back devem reproduzir (docs/DATA_MODEL.md).",
+  "namespaces": {
+    "exercise": "6f1c2a7e-3b0d-4e7a-9c55-0e1d2b3c4a01",
+    "workout": "6f1c2a7e-3b0d-4e7a-9c55-0e1d2b3c4a02"
+  },
+  "cases": [
+    {
+      "kind": "exercise",
+      "user_id": "0b7e7a52-9f1d-4c51-8f0a-3d2c1b0a9e88",
+      "input": "Supino reto",
+      "normalized": "supino reto",
+      "id": "c5558158-189c-5d94-b09b-4f6617bab78f"
+    },
+    {
+      "kind": "exercise",
+      "user_id": "0b7e7a52-9f1d-4c51-8f0a-3d2c1b0a9e88",
+      "input": "  Supino   Reto ",
+      "normalized": "supino reto",
+      "id": "c5558158-189c-5d94-b09b-4f6617bab78f"
+    },
+    {
+      "kind": "exercise",
+      "user_id": "0b7e7a52-9f1d-4c51-8f0a-3d2c1b0a9e88",
+      "input": "Elevação frontal",
+      "normalized": "elevacao frontal",
+      "id": "8ec6208c-199f-50a2-8637-07491ee59bed"
+    },
+    {
+      "kind": "exercise",
+      "user_id": "0b7e7a52-9f1d-4c51-8f0a-3d2c1b0a9e88",
+      "input": "Tríceps francês polia",
+      "normalized": "triceps frances polia",
+      "id": "87618952-ff2c-525b-a91c-b6caa17be0e6"
+    },
+    {
+      "kind": "workout",
+      "user_id": "0b7e7a52-9f1d-4c51-8f0a-3d2c1b0a9e88",
+      "input": "2026-12-07",
+      "id": "8bd6130c-60e4-55c7-bcd5-151ae4d559a3"
+    },
+    {
+      "kind": "workout",
+      "user_id": "0b7e7a52-9f1d-4c51-8f0a-3d2c1b0a9e88",
+      "input": "2026-12-08",
+      "id": "fdc313cb-fffa-56ad-bd0c-bee45f55853b"
+    }
+  ]
+}

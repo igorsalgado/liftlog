@@ -1,0 +1,7 @@
+# LF em todo o repositório. As fixtures de export são comparadas byte a byte
+# (docs/EXPORT.md) e quebrariam com CRLF em checkouts no Windows.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.woff2 binary
