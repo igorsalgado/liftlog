@@ -24,8 +24,8 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 ## Setup
 
 ```bash
-cp .env.example .env   # preencha GOOGLE_CLIENT_ID e JWT_SECRET
-make setup             # instala dependências Python e Node
+cp .env.example .env   # opcional para o dev local; preencha GOOGLE_CLIENT_ID e JWT_SECRET quando chegar o login
+make setup             # constrói as imagens de api e web
 make dev               # sobe libSQL local, API (uvicorn --reload) e web (vite)
 ```
 
@@ -35,18 +35,17 @@ Com `make dev` rodando:
 - API: http://localhost:8000/api/v1/health
 - Banco libSQL: http://localhost:8080
 
-Outros comandos:
+Outros comandos (`make help` lista todos):
 
 ```bash
-make test        # pytest + vitest
+make test        # pytest + vitest, em container
 make lint        # ruff, eslint, vue-tsc
 make fmt         # ruff format + eslint --fix
 make migration m="mensagem"
-make migrate     # alembic upgrade head na DATABASE_URL atual
+make migrate     # alembic upgrade head
 make build       # build do front
+make up / down   # stack em segundo plano / derrubar
 ```
-
-> O Makefile, o Compose e os `requirements` chegam nas tarefas B-02 a B-05.
 
 ## Estrutura
 

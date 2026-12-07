@@ -21,7 +21,7 @@ Vite + Vue 3 + TS em `web/`, Vant 4, Vue Router, Pinia, ESLint + vue-tsc, Vitest
 ✔ `npm run dev` abre uma página com a tabbar e 4 rotas vazias.
 
 **B-05 Docker Compose e Makefile**
-> O `backend/Dockerfile` e os serviços `db` e `api` do compose foram antecipados no B-03 (ADR-09). Falta o serviço `web`, o Makefile e o `.env.example` completo.
+> O `backend/Dockerfile` e os serviços `db` e `api` vieram no B-03 e o serviço `web` no B-04 (ADR-09). O B-05 fecha com healthcheck, Makefile e `.env.example` completo.
 Serviços `db` (imagem `ghcr.io/tursodatabase/libsql-server`, o mesmo servidor do `turso dev`, porta 8080, volume `./.data`), `api` (uvicorn --reload), `web` (vite). Makefile com os alvos do `AGENTS.md`. `.env.example` completo.
 ✔ `make dev` sobe tudo; `make test` e `make lint` rodam.
 
