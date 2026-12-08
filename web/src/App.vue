@@ -3,7 +3,10 @@ import { ConfigProvider as VanConfigProvider, Tabbar as VanTabbar, TabbarItem as
 import 'vant/es/config-provider/style'
 import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
+import { useRoute } from 'vue-router'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
+
+const route = useRoute()
 
 const tabs: { to: string; label: string; icon: TabIconName }[] = [
   { to: '/', label: 'Treino', icon: 'dumbbell' },
@@ -29,7 +32,7 @@ const themeVars = {
 <template>
   <van-config-provider theme="dark" :theme-vars="themeVars">
     <router-view />
-    <van-tabbar route :border="true" safe-area-inset-bottom aria-label="Navegação principal">
+    <van-tabbar v-if="!route.meta.public" route :border="true" safe-area-inset-bottom aria-label="Navegação principal">
       <van-tabbar-item v-for="tab in tabs" :key="tab.to" :to="tab.to" replace>
         {{ tab.label }}
         <template #icon="{ active }">
