@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.google import GoogleIdentity
 from app.models import User
+from app.services import users as users_service
 from app.services.users import is_email_allowed, upsert_google_user
 
 T0 = dt.datetime(2026, 12, 7, 10, 0, tzinfo=dt.UTC)
@@ -43,3 +44,48 @@ def test_upsert_creates_then_updates(migrated_engine: Engine) -> None:
         assert updated.created_at == T0
         assert updated.last_login_at == T1
         assert len(session.scalars(select(User)).all()) == 1
+
+
+def test_first_login_race_rereads_the_user_created_by_the_winner(
+    migrated_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two first logins of one `google_sub`: this one found no user, the other inserted first.
+
+    The real driver raises `ValueError("UNIQUE constraint failed: ...")` on the second insert.
+    """
+    with Session(migrated_engine) as winner:
+        created = upsert_google_user(winner, GoogleIdentity("s", "a@x.com", "A", None, True), T0)
+        winner.commit()
+        winner_id = created.id
+
+    real_find = users_service._find_by_sub
+    calls: list[str] = []
+
+    def stale_first_read(session: Session, google_sub: str) -> User | None:
+        calls.append(google_sub)
+        return None if len(calls) == 1 else real_find(session, google_sub)
+
+    monkeypatch.setattr(users_service, "_find_by_sub", stale_first_read)
+
+    with Session(migrated_engine) as loser:
+        user = upsert_google_user(loser, GoogleIdentity("s", "b@x.com", "B", None, True), T1)
+        loser.commit()
+        assert user.id == winner_id
+        assert (user.email, user.name, user.last_login_at) == ("b@x.com", "B", T1)
+
+    assert len(calls) == 2
+    with Session(migrated_engine) as session:
+        assert len(session.scalars(select(User)).all()) == 1
+
+
+def test_other_constraint_errors_are_not_swallowed(
+    migrated_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the `google_sub` collision is recovered; if the re-read finds nothing, it re-raises."""
+    with Session(migrated_engine) as winner:
+        upsert_google_user(winner, GoogleIdentity("s", "a@x.com", "A", None, True), T0)
+        winner.commit()
+
+    monkeypatch.setattr(users_service, "_find_by_sub", lambda *_: None)
+    with Session(migrated_engine) as loser, pytest.raises(ValueError, match="UNIQUE"):
+        upsert_google_user(loser, GoogleIdentity("s", "b@x.com", "B", None, True), T1)
