@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 // Acceptance (B-16): login flow with /auth/dev-login and the 403 message, fetch mocked.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -56,7 +57,7 @@ describe('login (B-16)', () => {
     const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/v1/auth/dev-login')!
     expect(JSON.parse(String(init?.body))).toEqual({ email: 'dev@example.com' })
     expect((init?.headers as Record<string, string>)['X-Requested-With']).toBe('treino')
-    expect(persist).toHaveBeenCalled()
+    await vi.waitFor(() => expect(persist).toHaveBeenCalled())
     // The workout screen is lazy-loaded: wait for the navigation to settle.
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'), { timeout: 5000 })
     await flushPromises()
