@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { DayExercise } from '@/db/types'
 import { categoryTitle } from '@/domain/categories'
+import type { DayEntry } from './planEntries'
 import { setsLine } from './format'
 
-const props = defineProps<{ item: DayExercise }>()
+const props = defineProps<{ entry: DayEntry }>()
 defineEmits<{ edit: [] }>()
 
-const line = computed(() => setsLine(props.item.sets))
+const summary = computed(() =>
+  props.entry.kind === 'done' ? setsLine(props.entry.item.sets) : 'Sem séries ainda',
+)
 </script>
 
 <template>
-  <li class="saved">
-    <svg class="saved__check" viewBox="0 0 24 24" aria-hidden="true">
+  <li class="item" :data-kind="entry.kind">
+    <svg class="item__mark" :class="{ 'item__mark--done': entry.kind === 'done' }" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="11" />
-      <path d="M7 12.5l3.2 3.2L17 9" />
+      <path v-if="entry.kind === 'done'" d="M7 12.5l3.2 3.2L17 9" />
     </svg>
-    <div class="saved__body">
-      <span class="saved__category">{{ categoryTitle(item.exercise.category) }}</span>
-      <span class="saved__name">{{ item.exercise.name }}</span>
-      <span class="saved__sets">{{ line }}</span>
+    <div class="item__body">
+      <span class="item__category">{{ categoryTitle(entry.category) }}</span>
+      <span class="item__name">{{ entry.name }}</span>
+      <span class="item__sets">{{ summary }}</span>
     </div>
     <button
+      v-if="entry.kind === 'done'"
       type="button"
-      class="saved__edit"
-      :aria-label="`Editar ${item.exercise.name}`"
+      class="item__edit"
+      :aria-label="`Editar ${entry.name}`"
       @click="$emit('edit')"
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -35,7 +38,7 @@ const line = computed(() => setsLine(props.item.sets))
 </template>
 
 <style scoped>
-.saved {
+.item {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -45,17 +48,24 @@ const line = computed(() => setsLine(props.item.sets))
   background: var(--surface);
 }
 
-.saved__check {
+.item__mark {
   flex: none;
   width: 22px;
   height: 22px;
 }
 
-.saved__check circle {
-  fill: var(--accent);
+.item__mark circle {
+  fill: none;
+  stroke: var(--border-input);
+  stroke-width: 2;
 }
 
-.saved__check path {
+.item__mark--done circle {
+  fill: var(--accent);
+  stroke: none;
+}
+
+.item__mark path {
   fill: none;
   stroke: var(--on-accent);
   stroke-width: 2.4;
@@ -63,14 +73,14 @@ const line = computed(() => setsLine(props.item.sets))
   stroke-linejoin: round;
 }
 
-.saved__body {
+.item__body {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-width: 0;
 }
 
-.saved__category {
+.item__category {
   color: var(--accent);
   font-size: 11px;
   font-weight: 600;
@@ -78,22 +88,22 @@ const line = computed(() => setsLine(props.item.sets))
   text-transform: uppercase;
 }
 
-.saved__name {
+.item__name {
+  overflow: hidden;
   font-size: 15px;
   font-weight: 600;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.saved__sets {
+.item__sets {
   color: var(--muted);
   font-size: 13px;
 }
 
-.saved__edit {
-  flex: none;
+.item__edit {
   display: grid;
+  flex: none;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -104,7 +114,7 @@ const line = computed(() => setsLine(props.item.sets))
   cursor: pointer;
 }
 
-.saved__edit svg {
+.item__edit svg {
   width: 20px;
   height: 20px;
   fill: none;
