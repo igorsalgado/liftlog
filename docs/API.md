@@ -116,7 +116,7 @@ Saída `200`:
 
 Regras completas em `docs/SYNC.md`.
 
-### `GET /exercises?q=sup`
+### `GET /exercises?q=sup&today=2026-12-08`
 
 ```json
 [ { "id": "uuid", "name": "Supino reto", "category": "peito",
@@ -124,9 +124,11 @@ Regras completas em `docs/SYNC.md`.
     "last_date": "2026-12-07" } ]
 ```
 
-`q` filtra por `name_norm` contendo `normalize(q)`. Ordenado por uso mais recente.
+- `q` (opcional, até 200 caracteres) filtra por `name_norm` contendo `normalize(q)` (caixa, acentos e espaços); `%` e `_` valem literalmente. `q` vazio ou em branco lista todos.
+- `today` (opcional, `YYYY-MM-DD`, data local do cliente): `last_sets`/`last_date` vêm do treino mais recente com o exercício e data `< today`, ou seja, o "da última vez" que a tela de treino mostra. Sem `today`, do treino mais recente de qualquer data. Sem treino anterior: `last_sets: []` e `last_date: null`.
+- Ordem: uso mais recente primeiro (qualquer data, inclusive hoje); empate e nunca usados por `name_norm`, nunca usados por último.
 
-### `GET /workouts?from=2026-12-01&to=2026-12-07`
+### `GET /workouts?from=2026-12-01&to=2026-12-07&today=2026-12-07`
 
 ```json
 [ { "id": "uuid", "date": "2026-12-07", "title": "Treino de peito, ombro e braço",
@@ -135,7 +137,11 @@ Regras completas em `docs/SYNC.md`.
                      "sets": [ { "set_number": 1, "reps": 12, "weight_kg": 20.0 } ] } ] } ]
 ```
 
-Mais recente primeiro. Sem `from`/`to`: últimos 30 dias. Janela máxima: 366 dias (`400 invalid_period`).
+- Janela inclusiva. Sem `to`: `today` (ou a data UTC do servidor, se `today` faltar). Sem `from`: `to - 29 dias` (30 dias contando as pontas).
+- `from > to` ou mais de 366 dias contando as pontas → `400 invalid_period` (366 passa, 367 não). Isso inclui `from` no futuro sem `to`.
+- Datas malformadas → `400 validation_error` com o campo (`from`, `to` ou `today`), sem ecoar o valor. Formato estrito `YYYY-MM-DD`, ano entre 1970 e 2999.
+- Mais recente primeiro; exercícios por `exercise_order`, séries por `set_number`.
+- Séries apagadas, de exercícios apagados ou de treinos apagados não entram; treino sem nenhuma série ativa é omitido. A categoria é a atual do exercício.
 
 ### `GET /records`
 
@@ -146,7 +152,11 @@ Mais recente primeiro. Sem `from`/`to`: últimos 30 dias. Janela máxima: 366 di
   { "category": "costas", "items": [] } ]
 ```
 
-Sempre as 5 categorias, na ordem fixa. Itens por carga decrescente.
+- Sempre as 5 categorias, na ordem fixa. Mesmas exclusões de `/workouts`.
+- RP de cada exercício: maior carga; empate por mais repetições, depois a mais antiga (data do treino, `created_at`, `id`).
+- Itens por carga decrescente, depois repetições decrescentes, depois `name_norm`.
+
+As três rotas exigem sessão (`401 not_authenticated`), nunca recebem `user_id` e devolvem `weight_kg` como número JSON.
 
 ### `GET /export?days=1&today=2026-12-07`
 

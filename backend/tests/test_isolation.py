@@ -130,3 +130,80 @@ def test_sync_cannot_change_another_users_rows(two_users: tuple[TestClient, Test
 
 def ids_of(rows: list[dict[str, Any]]) -> set[str]:
     return {row["id"] for row in rows}
+
+
+# --- GET /exercises, /workouts, /records --------------------------------------------
+
+
+def _own_data(client: TestClient, **set_overrides: Any) -> dict[str, Any]:
+    """Logs one exercise, one workout and two sets for the client's user through `/sync`."""
+    exercise, workout, sets = routine(_user_id(client), n_sets=2, name="Supino reto")
+    _sync(
+        client,
+        exercises=[exercise],
+        workouts=[workout],
+        sets=[row | set_overrides for row in sets],
+    )
+    return {"exercise": exercise, "workout": workout}
+
+
+def test_exercises_return_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:
+    a, b = two_users
+    mine = _own_data(a)
+    assert [e["id"] for e in a.get("/api/v1/exercises").json()] == [mine["exercise"]["id"]]
+    assert b.get("/api/v1/exercises").json() == []
+    # B's search cannot find A's names, with or without `today`.
+    assert b.get("/api/v1/exercises", params={"q": "supino"}).json() == []
+    assert b.get("/api/v1/exercises", params={"q": "SUPINO", "today": "2026-12-31"}).json() == []
+    # A user_id in the query string is ignored.
+    assert b.get("/api/v1/exercises", params={"user_id": _user_id(a)}).json() == []
+
+
+def test_exercises_with_the_same_name_do_not_mix(
+    two_users: tuple[TestClient, TestClient],
+) -> None:
+    a, b = two_users
+    mine = _own_data(a, reps=10, weight_kg=20.0)
+    own = _own_data(b, reps=3, weight_kg=5.5)
+    [item] = b.get("/api/v1/exercises", params={"q": "supino"}).json()
+    assert item["id"] == own["exercise"]["id"] != mine["exercise"]["id"]
+    assert item["last_sets"] == [
+        {"set_number": 1, "reps": 3, "weight_kg": 5.5},
+        {"set_number": 2, "reps": 3, "weight_kg": 5.5},
+    ]
+
+
+def test_workouts_return_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:
+    a, b = two_users
+    mine = _own_data(a)
+    window = {"from": "2026-12-01", "to": "2026-12-31"}
+    assert [w["id"] for w in a.get("/api/v1/workouts", params=window).json()] == [
+        mine["workout"]["id"]
+    ]
+    assert b.get("/api/v1/workouts", params=window).json() == []
+    assert b.get("/api/v1/workouts", params={"user_id": _user_id(a), **window}).json() == []
+
+    # Same date for B: B sees its own workout, with its own sets only.
+    own = _own_data(b, reps=3)
+    [seen] = b.get("/api/v1/workouts", params=window).json()
+    assert seen["id"] == own["workout"]["id"] != mine["workout"]["id"]
+    assert (seen["exercise_count"], seen["set_count"]) == (1, 2)
+    assert {s["reps"] for s in seen["exercises"][0]["sets"]} == {3}
+
+
+def test_records_return_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:
+    a, b = two_users
+    _own_data(a, weight_kg=100.0)
+    records_a = {g["category"]: g["items"] for g in a.get("/api/v1/records").json()}
+    assert [i["weight_kg"] for i in records_a["peito"]] == [100.0]
+
+    records_b = b.get("/api/v1/records").json()
+    assert [g["category"] for g in records_b] == ["braco", "ombro", "costas", "pernas", "peito"]
+    assert all(g["items"] == [] for g in records_b)
+
+    # B's lighter lift of the same exercise name is B's record; A's stays untouched.
+    _own_data(b, weight_kg=5.5)
+    records_b = {g["category"]: g["items"] for g in b.get("/api/v1/records").json()}
+    assert [i["weight_kg"] for i in records_b["peito"]] == [5.5]
+    records_a = {g["category"]: g["items"] for g in a.get("/api/v1/records").json()}
+    assert [i["weight_kg"] for i in records_a["peito"]] == [100.0]
