@@ -32,7 +32,18 @@ export const routes: RouteRecordRaw[] = [
 export function installAuthGuard(router: Router): void {
   router.beforeEach(async (to) => {
     const auth = useAuthStore()
-    if (!auth.checked) await auth.loadMe()
+    if (!auth.checked) {
+      // Remembered session: render from Dexie now, confirm with the server in the background.
+      if (await auth.hydrate()) {
+        void auth.loadMe().then(() => {
+          if (!auth.isAuthenticated && !router.currentRoute.value.meta.public) {
+            return router.replace('/login')
+          }
+        })
+      } else {
+        await auth.loadMe()
+      }
+    }
     if (to.meta.public) return auth.isAuthenticated ? { path: '/' } : true
     return auth.isAuthenticated ? true : { path: '/login' }
   })

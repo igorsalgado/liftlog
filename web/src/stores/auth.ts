@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, requestJson } from '@/api/client'
 import { db } from '@/db/dexie'
-import { setMeta } from '@/db/repositories'
+import { getMeta, setMeta } from '@/db/repositories'
 import { USER_ID_META_KEY } from '@/db/treinoQueries'
 
 export interface AuthUser {
@@ -37,7 +37,12 @@ async function clearLocalData(): Promise<void> {
 /** Client-side ids (UUIDv5) are derived from the user id, so screens read it from Dexie. */
 async function rememberUser(user: AuthUser): Promise<void> {
   await setMeta(USER_ID_META_KEY, user.id)
+  // Plain copy: `user` may be a reactive proxy, which IndexedDB cannot clone.
+  await setMeta(AUTH_USER_META_KEY, { ...user })
 }
+
+/** Profile cached in Dexie so the app can open before `/me` answers (optimistic start). */
+export const AUTH_USER_META_KEY = 'authUser'
 
 async function requestPersistentStorage(): Promise<void> {
   try {
@@ -59,6 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
       await rememberUser(user.value)
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
+      if (error.status === 401) await setMeta(AUTH_USER_META_KEY, null)
       if (error.isNetwork) {
         // Offline: keep whatever we knew so the app still opens (data lives in Dexie).
         checked.value = true
@@ -68,6 +74,22 @@ export const useAuthStore = defineStore('auth', () => {
     }
     checked.value = true
     return user.value
+  }
+
+  /**
+   * Optimistic start: when a previous session left its profile in Dexie, trust it for the first
+   * render and let the caller confirm with `loadMe()` in the background. Returns whether it did.
+   */
+  async function hydrate(): Promise<boolean> {
+    try {
+      const cached = await getMeta<AuthUser | null>(AUTH_USER_META_KEY)
+      if (!cached || typeof cached.id !== 'string') return false
+      user.value = cached
+      checked.value = true
+      return true
+    } catch {
+      return false
+    }
   }
 
   async function login(credentials: LoginCredentials): Promise<AuthUser> {
@@ -101,5 +123,5 @@ export const useAuthStore = defineStore('auth', () => {
     await clearLocalData()
   }
 
-  return { user, checked, isAuthenticated, loadMe, login, logout, deleteAccount }
+  return { user, checked, isAuthenticated, hydrate, loadMe, login, logout, deleteAccount }
 })
