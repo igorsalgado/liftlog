@@ -1,0 +1,79 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Never cancel a production deploy halfway through its migrations.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: checks
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: deploy
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VERCEL_CLI: vercel@66.6.0
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+    steps:
+      # Until B-23 delivers the secrets the job is skipped with a warning instead of
+      # turning main red.
+      - name: Check deploy secrets
+        id: secrets
+        run: |
+          missing=""
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID DATABASE_URL TURSO_AUTH_TOKEN; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -z "$missing" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Missing deploy secrets:$missing (B-23). Skipping production deploy."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.secrets.outputs.enabled == 'true'
+
+      # Migrations run in the api container (ADR-09) against Turso: --no-deps keeps the
+      # local libSQL down and -e overrides the compose DATABASE_URL with the secret.
+      - name: Build api image
+        if: steps.secrets.outputs.enabled == 'true'
+        run: make setup-api
+      - name: Migrate Turso (alembic upgrade head)
+        if: steps.secrets.outputs.enabled == 'true'
+        run: docker compose run --rm -T --no-deps -e DATABASE_URL -e TURSO_AUTH_TOKEN api alembic -c backend/alembic.ini upgrade head
+
+      # vercel build runs the web build and packages the Python function on the runner.
+      - uses: actions/setup-node@v6
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-python@v6
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          python-version-file: .python-version
+      - name: Pull Vercel production settings
+        if: steps.secrets.outputs.enabled == 'true'
+        run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Build
+        if: steps.secrets.outputs.enabled == 'true'
+        run: npx --yes "$VERCEL_CLI" build --prod --token="$VERCEL_TOKEN"
+      - name: Deploy to production
+        if: steps.secrets.outputs.enabled == 'true'
+        run: |
+          url="$(npx --yes "$VERCEL_CLI" deploy --prebuilt --prod --token="$VERCEL_TOKEN")"
+          echo "Production: $url" >> "$GITHUB_STEP_SUMMARY"
