@@ -4,6 +4,7 @@ import 'vant/es/config-provider/style'
 import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
+import UpdatePrompt from '@/components/UpdatePrompt.vue'
 
 const tabs: { to: string; label: string; icon: TabIconName }[] = [
   { to: '/', label: 'Treino', icon: 'dumbbell' },
@@ -37,6 +38,7 @@ const themeVars = {
         </template>
       </van-tabbar-item>
     </van-tabbar>
+    <UpdatePrompt />
   </van-config-provider>
 </template>
 
