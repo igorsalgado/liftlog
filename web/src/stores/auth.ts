@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, requestJson } from '@/api/client'
 import { db } from '@/db/dexie'
+import { setMeta } from '@/db/repositories'
+import { USER_ID_META_KEY } from '@/db/treinoQueries'
 
 export interface AuthUser {
   id: string
@@ -32,6 +34,11 @@ async function clearLocalData(): Promise<void> {
   })
 }
 
+/** Client-side ids (UUIDv5) are derived from the user id, so screens read it from Dexie. */
+async function rememberUser(user: AuthUser): Promise<void> {
+  await setMeta(USER_ID_META_KEY, user.id)
+}
+
 async function requestPersistentStorage(): Promise<void> {
   try {
     await navigator.storage?.persist?.()
@@ -49,6 +56,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function loadMe(): Promise<AuthUser | null> {
     try {
       user.value = await requestJson<AuthUser>('/me')
+      await rememberUser(user.value)
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
       if (error.isNetwork) {
@@ -75,6 +83,7 @@ export const useAuthStore = defineStore('auth', () => {
           })
     user.value = response.user
     checked.value = true
+    await rememberUser(response.user)
     await requestPersistentStorage()
     return response.user
   }
