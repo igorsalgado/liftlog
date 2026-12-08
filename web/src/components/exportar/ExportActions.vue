@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
+import { flash } from '@/composables/useFlash'
 import { copyMarkdown, downloadMarkdown, shareMarkdown } from './share'
 
 const props = defineProps<{ markdown: string; filename: string; disabled?: boolean }>()
@@ -17,6 +18,7 @@ async function onShare(): Promise<void> {
     }
   } catch {
     status.value = 'Não foi possível compartilhar.'
+    flash.error(status.value)
   }
 }
 
@@ -26,8 +28,10 @@ async function onCopy(): Promise<void> {
     await copyMarkdown(props.markdown)
   } catch {
     status.value = 'Não foi possível copiar.'
+    flash.error(status.value)
     return
   }
+  flash.success('Treino copiado.')
   copied.value = true
   clearTimeout(copiedTimer)
   copiedTimer = setTimeout(() => (copied.value = false), 2000)
@@ -36,6 +40,7 @@ async function onCopy(): Promise<void> {
 function onDownload(): void {
   status.value = ''
   downloadMarkdown(props.markdown, props.filename)
+  flash.success('Arquivo .md baixado.')
 }
 
 onBeforeUnmount(() => clearTimeout(copiedTimer))
@@ -90,7 +95,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
 
 .actions__button {
   min-height: 48px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-input);
   background: var(--surface-2);
   color: var(--text);

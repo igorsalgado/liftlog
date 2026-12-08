@@ -48,7 +48,7 @@ const panelId = computed(() => `day-${props.day.workout.id}`)
 .day {
   margin: 0 16px 12px;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
