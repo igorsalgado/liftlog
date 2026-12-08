@@ -5,6 +5,7 @@ import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
 import { useRoute } from 'vue-router'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
+import UpdatePrompt from '@/components/UpdatePrompt.vue'
 
 const route = useRoute()
 
@@ -40,6 +41,7 @@ const themeVars = {
         </template>
       </van-tabbar-item>
     </van-tabbar>
+    <UpdatePrompt />
   </van-config-provider>
 </template>
 
