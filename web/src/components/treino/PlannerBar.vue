@@ -39,8 +39,12 @@ const category = computed({
 async function add(entry: { name: string; category: Category }) {
   if (busy.value) return
   busy.value = true
+  // Keep whatever the user typed while the save was in flight: drop only the submitted text.
+  const typed = name.value
   try {
-    if (await props.submit(entry)) name.value = ''
+    if (await props.submit(entry)) {
+      name.value = name.value.startsWith(typed) ? name.value.slice(typed.length).trimStart() : name.value
+    }
   } finally {
     busy.value = false
   }
