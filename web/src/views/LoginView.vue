@@ -1,0 +1,200 @@
+<script setup lang="ts">
+import { Button as VanButton, Field as VanField, Skeleton as VanSkeleton } from 'vant'
+import 'vant/es/button/style'
+import 'vant/es/field/style'
+import 'vant/es/skeleton/style'
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { APP_NAME } from '@/config'
+import { loginErrorMessage, type LoginCredentials, useAuthStore } from '@/stores/auth'
+
+interface GoogleIdApi {
+  initialize(config: { client_id: string; callback: (response: { credential: string }) => void }): void
+  renderButton(parent: HTMLElement, options: Record<string, unknown>): void
+}
+
+declare global {
+  interface Window {
+    google?: { accounts: { id: GoogleIdApi } }
+  }
+}
+
+const GIS_SRC = 'https://accounts.google.com/gsi/client'
+const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
+/** Without a Google client in dev, log in with `/auth/dev-login` (backend flag DEV_LOGIN_ENABLED). */
+const devLogin = !clientId && import.meta.env.DEV
+
+const auth = useAuthStore()
+const router = useRouter()
+
+const error = ref('')
+const busy = ref(false)
+const gisState = ref<'loading' | 'ready' | 'failed'>('loading')
+const googleButton = ref<HTMLElement | null>(null)
+const devEmail = ref('dev@example.com')
+
+async function submit(credentials: LoginCredentials) {
+  error.value = ''
+  busy.value = true
+  try {
+    await auth.login(credentials)
+    await router.replace('/')
+  } catch (err) {
+    error.value = loginErrorMessage(err)
+  } finally {
+    busy.value = false
+  }
+}
+
+function loadGis(): Promise<GoogleIdApi> {
+  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id)
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script')
+    script.src = GIS_SRC
+    script.async = true
+    script.defer = true
+    script.onload = () =>
+      window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error('gis'))
+    script.onerror = () => reject(new Error('gis'))
+    document.head.appendChild(script)
+  })
+}
+
+async function setupGoogle() {
+  gisState.value = 'loading'
+  error.value = ''
+  try {
+    const gis = await loadGis()
+    gis.initialize({
+      client_id: clientId,
+      callback: (response) => void submit({ credential: response.credential }),
+    })
+    gisState.value = 'ready'
+    if (googleButton.value) {
+      gis.renderButton(googleButton.value, {
+        theme: 'filled_black',
+        size: 'large',
+        text: 'signin_with',
+        width: Math.min(googleButton.value.clientWidth || 358, 400),
+        locale: 'pt-BR',
+      })
+    }
+  } catch {
+    gisState.value = 'failed'
+    error.value = 'Não foi possível carregar o login do Google.'
+  }
+}
+
+onMounted(() => {
+  if (clientId) void setupGoogle()
+})
+</script>
+
+<template>
+  <main class="login">
+    <section class="login__hero">
+      <div class="login__icon" aria-hidden="true" />
+      <h1 class="login__title">{{ APP_NAME }}</h1>
+      <p class="login__tagline">Registre seus treinos em poucos toques, mesmo sem internet.</p>
+    </section>
+
+    <section class="login__actions">
+      <p v-if="error" class="login__error" role="alert">{{ error }}</p>
+
+      <form v-if="devLogin" class="login__dev" @submit.prevent="submit({ devEmail: devEmail.trim() })">
+        <van-field
+          v-model="devEmail"
+          type="email"
+          name="email"
+          label="E-mail"
+          placeholder="voce@exemplo.com"
+          autocomplete="email"
+          required
+        />
+        <van-button type="primary" block native-type="submit" :loading="busy" :disabled="!devEmail.trim()">
+          Entrar (desenvolvimento)
+        </van-button>
+      </form>
+
+      <template v-else-if="clientId">
+        <van-skeleton v-if="gisState === 'loading'" class="login__skeleton" :row="1" row-width="100%" />
+        <div v-show="gisState === 'ready'" ref="googleButton" class="login__google" />
+        <van-button v-if="gisState === 'failed'" block plain @click="setupGoogle">Tentar de novo</van-button>
+      </template>
+
+      <p v-else class="login__error" role="alert">Login indisponível: Google não configurado.</p>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.login {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+
+.login__hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.login__icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  background: var(--accent);
+}
+
+.login__title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.login__tagline {
+  margin: 0;
+  max-width: 280px;
+  color: var(--muted);
+}
+
+.login__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login__dev {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login__google {
+  display: flex;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.login__skeleton {
+  padding: 0;
+}
+
+.login__error {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+</style>
