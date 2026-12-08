@@ -160,6 +160,6 @@ As três rotas exigem sessão (`401 not_authenticated`), nunca recebem `user_id`
 
 ### `GET /export?days=1&today=2026-12-07`
 
-`days` ∈ {1, 3, 7}. `today` é a data local do cliente (obrigatória, pois o servidor não sabe o fuso). Saída `200 text/markdown; charset=utf-8` com `Content-Disposition: attachment; filename="treino-2026-12-07.md"`. Formato exato em `docs/EXPORT.md`.
+`days` ∈ {1, 3, 7}. `today` é a data local do cliente (obrigatória, pois o servidor não sabe o fuso). Saída `200 text/markdown; charset=utf-8` com `Content-Disposition: attachment; filename="treino-2026-12-07.md"` (com `days` 3 ou 7 o nome segue `docs/EXPORT.md`: `treinos-2026-12-01_07.md`). `days` fora de {1, 3, 7} ou `today` ausente/inválido → `400 validation_error`. Formato exato em `docs/EXPORT.md`.
 
 ### `GET /health` → `{ "status": "ok", "db": "ok", "version": "<git sha>" }` (sem auth). `db: "error"` e `503` se o `SELECT 1` falhar.

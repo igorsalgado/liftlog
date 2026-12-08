@@ -191,6 +191,29 @@ def test_workouts_return_only_own_data(two_users: tuple[TestClient, TestClient])
     assert {s["reps"] for s in seen["exercises"][0]["sets"]} == {3}
 
 
+def test_export_contains_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:
+    a, b = two_users
+    _own_data(a, reps=10, weight_kg=100.0)
+    params = {"days": 7, "today": "2026-12-31"}
+
+    mine = a.get("/api/v1/export", params={"days": 7, "today": "2026-12-07"})
+    assert "Supino reto" in mine.text and "10×100" in mine.text
+
+    seen = b.get("/api/v1/export", params={"days": 7, "today": "2026-12-07"})
+    assert seen.status_code == 200
+    assert "Supino reto" not in seen.text and "100" not in seen.text
+    assert "treinos: 0\n" in seen.text
+    # A user_id in the query string is ignored.
+    spoof = b.get("/api/v1/export", params={**params, "user_id": _user_id(a)})
+    assert "Supino reto" not in spoof.text
+
+    # B's own lighter lift of the same exercise name is a first record for B only.
+    _own_data(b, reps=3, weight_kg=5.5)
+    own = b.get("/api/v1/export", params={"days": 1, "today": "2026-12-07"}).text
+    assert "3×5,5 ×2" in own and "10×100" not in own
+    assert "**RP:** Supino reto 5,5 kg × 3" in own
+
+
 def test_records_return_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:
     a, b = two_users
     _own_data(a, weight_kg=100.0)
