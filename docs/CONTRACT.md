@@ -25,7 +25,7 @@ Uma tela de login e quatro telas principais ligadas por uma barra inferior fixa 
 | # | Tela | Rota | O que mostra | Ações |
 | --- | --- | --- | --- | --- |
 | 1 | Login | `/login` | Nome do app, frase curta, botão do Google | Entrar com Google |
-| 2 | Treino | `/` | Título automático do treino de hoje, exercícios salvos e card do exercício atual | Categoria, séries −/+, reps e kg por série, OK, + Exercício, editar |
+| 2 | Treino | `/` | Título automático do treino de hoje, exercícios salvos e card do exercício atual | Categoria, séries −/+, reps e kg por série, OK, + Exercício, editar; planejar exercícios antes de treinar, expandir item e registrar série a série, Organizar (ADR-12) |
 | 3 | Histórico | `/historico` | Treinos por dia com nome, nº de exercícios e séries | Filtro 7 dias / 30 dias / Tudo, expandir treino |
 | 4 | RP | `/rp` | Um bloco por categoria com a maior carga de cada exercício, reps e data | Somente leitura |
 | 5 | Exportar | `/exportar` | Prévia do `.md` e nome do arquivo | Hoje / 3 dias / 7 dias, Compartilhar, Copiar, Baixar |
@@ -36,6 +36,7 @@ Uma tela de login e quatro telas principais ligadas por uma barra inferior fixa 
 - **Exercício:** pertence a um usuário, tem nome e categoria. O nome é único por usuário, comparado de forma normalizada (minúsculas, sem acento, espaços colapsados).
 - **Treino:** um por usuário por data local. É criado implicitamente quando a primeira série do dia é salva.
 - **Nome do treino:** "Treino de " + categorias distintas do dia, em minúsculas, na ordem em que apareceram pela primeira vez (por `exercise_order`), unidas por ", " e " e " antes da última. Ex.: "Treino de peito, ombro e braço". Sem séries: "Treino de hoje".
+- **Plano do dia (ADR-12):** exercícios adicionados antes de terem séries. Vivem só no aparelho (tabela Dexie `plan`), não sincronizam e não entram em nome do treino persistido, histórico, RP, contagens nem export. O nome do treino mostrado na tela Treino inclui as categorias dos planejados (prévia). O treino continua sendo criado na primeira série registrada. Planejado e dia com séries compartilham o limite de 20 exercícios por dia e a chave de nome normalizado (sem duplicata). Contrato: `docs/specs/treino-plano-antecipado.md`.
 - **Card novo:** abre com a categoria do último exercício salvo no dia (ou Peito se for o primeiro) e 3 séries.
 - **Preenchimento:** ao digitar na série 1, o valor é copiado para as séries abaixo que o usuário ainda não editou. Se o exercício já foi feito antes, as séries do último treino aparecem como placeholder.
 - **OK:** salva apenas as séries com reps > 0 e carga ≥ 0 preenchidas. Exige nome do exercício.

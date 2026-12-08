@@ -19,6 +19,10 @@ Ao tocar OK no card de exercício:
 
 Editar = sobrescrever as linhas e enfileirar de novo. Apagar = `deletedAt = now`, `updatedAt = now`, enfileirar.
 
+Registrar uma única série (tela Treino, ADR-12) segue os mesmos passos, numa transação, com `setNumber` = maior `setNumber` ativo do slot + 1 calculado dentro dela.
+
+> **O plano não é sincronizado.** A tabela `plan` do Dexie (exercícios planejados do dia, ainda sem séries) nunca passa pela outbox nem chega ao servidor; planejar, reordenar e remover não mudam o contador de pendentes. Só séries, exercícios e treinos entram na outbox, e o treino nasce na primeira série registrada. Ver `docs/DATA_MODEL.md` e `docs/specs/treino-plano-antecipado.md`.
+
 ## `sync()` no cliente
 
 ```

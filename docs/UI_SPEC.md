@@ -8,7 +8,7 @@ Protótipo navegável (referência visual): https://claude.ai/artifact/594qNz1bp
 - Tema escuro único no MVP. Alvos de toque ≥ 44 px. Ações principais na metade inferior.
 - Teclado numérico nos campos de número (`inputmode="numeric"` para reps, `inputmode="decimal"` para kg).
 - Sem diálogos de confirmação para ações reversíveis: toast com "Desfazer" (5 s).
-- Wake Lock ligado na tela Treino enquanto houver card aberto (quando o navegador suportar).
+- Wake Lock ligado na tela Treino enquanto houver card aberto ou item expandido (quando o navegador suportar).
 
 ## Tokens
 
@@ -44,6 +44,11 @@ Mapear para Vant via `ConfigProvider` (`theme="dark"` + `theme-vars`), ex.: `--v
 ## 2. Treino (`/`)
 
 - **Cabeçalho:** "Hoje · {dia} {DD} {mês abrev.}" (muted) e H1 com o nome do treino calculado.
+- **Máquina de estados da tela:** `idle | card | planner | organize`, exclusivos entre si. Contrato completo: `docs/specs/treino-plano-antecipado.md`.
+- **Itens recolhíveis (ADR-12):** cada exercício do dia (planejado ou com séries) é um item acessível (`<button aria-expanded aria-controls>`, alvo ≥ 44 px, foco visível, animação desligada com `prefers-reduced-motion`). Um item expandido por vez; nada expandido ao recarregar (exceto dia com 1 item). Recolhido: categoria, nome e `12×20 · 10×30` ou "Sem séries ainda" (círculo vazio no lugar do check). Expandido: séries registradas (leitura) + linha da próxima série (reps `inputmode="numeric"`, kg `inputmode="decimal"`) + botão **Registrar série N** (54 px, `--accent`). Pré-preenchimento: série 1 do último treino anterior ("Do treino de 03/12"); série N+1 da série N de hoje ("Da série anterior"). Máximo de 10 séries. Item com séries tem lápis para o card de edição. Rascunho da próxima série preservado enquanto a tela estiver aberta.
+- **Planejar treino:** botão secundário ("Planejar treino" no estado vazio, "Planejar mais" no rodapé) abre a barra de adição rápida: campo Exercício com até 6 recentes ainda fora do dia, select de categoria (permanece), **Adicionar** (ou Enter) e **Pronto**. Toque numa sugestão adiciona na hora. Erros em flash: nome vazio, duplicado no dia, limite de 20. O título inclui as categorias dos planejados.
+- **Organizar:** em lista com ao menos um planejado vazio, "Organizar" entra no modo em que itens não expandem e cada planejado vazio mostra ▲ ▼ ✕ (44 px, `aria-label`, ex.: "Mover Supino reto para cima"); itens com séries mostram "Já tem séries" e não se movem. ✕ remove com Desfazer (5 s). "Concluir" sai; sai sozinho sem planejados vazios.
+- **Flash:** `FlashMessage` (sucesso `role="status"`, erro `role="alert"`, ação Desfazer) acima da tab bar; substitui o toast de Desfazer.
 - **Exercícios salvos:** uma linha por exercício: check verde, categoria em caixa alta `--accent` 11 px, nome 15 px 600, linha das séries `12×20 · 10×30 · 10×30` (muted), botão editar (44 px).
 - **Card do exercício atual:**
   - Linha 1: campo **Exercício** (autocomplete com os exercícios do usuário, recentes primeiro) + **select de categoria** à direita (nativo, estilizado; opções na ordem fixa).
@@ -54,7 +59,7 @@ Mapear para Vant via `ConfigProvider` (`theme="dark"` + `theme-vars`), ex.: `--v
   - Escolher um exercício existente no autocomplete preenche a categoria dele.
 - **"+ Exercício":** botão tracejado que abre um card novo, foco no nome. Some enquanto há card aberto.
 - **Status de sync:** chip discreto no topo direito: "Salvo" / "3 pendentes" / "Offline".
-- Vazio: só o card aberto, título "Treino de hoje".
+- Vazio: só o card aberto, título "Treino de hoje", e abaixo o botão "Planejar treino" com "Prefere montar a lista antes de começar?". Rodapé com itens: **+ Exercício** (card completo) e **Planejar mais**. Carregando: skeleton de 2 linhas.
 
 ## 3. Histórico (`/historico`)
 
