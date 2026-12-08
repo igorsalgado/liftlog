@@ -33,7 +33,7 @@ const options: { value: ExportDays; label: string }[] = [
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -41,7 +41,7 @@ const options: { value: ExportDays; label: string }[] = [
 .period__option {
   min-height: 40px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font: inherit;

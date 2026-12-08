@@ -3,7 +3,7 @@ import { pwaOptions } from './pwa'
 
 describe('pwaOptions', () => {
   it('never caches /api', () => {
-    const workbox = pwaOptions('Treino').workbox!
+    const workbox = pwaOptions('LiftLog').workbox!
     expect(workbox.navigateFallbackDenylist?.some((re) => re.test('/api/v1/sync'))).toBe(true)
     for (const page of ['/privacidade', '/termos']) {
       expect(workbox.navigateFallbackDenylist?.some((re) => re.test(page))).toBe(true)

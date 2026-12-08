@@ -32,7 +32,7 @@ const model = defineModel<HistoryPeriod>({ required: true })
   min-height: 44px;
   padding: 0 16px;
   border: 1px solid var(--border-input);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text);
   font: inherit;

@@ -46,7 +46,7 @@ const count = computed(() => {
   padding: 14px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
 }
 
 .rp-card__header {

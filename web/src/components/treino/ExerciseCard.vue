@@ -275,7 +275,7 @@ onMounted(() => {
   gap: 14px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
@@ -317,7 +317,7 @@ onMounted(() => {
   min-height: 48px;
   padding: 0 12px;
   border: 1px solid var(--border-input);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -348,7 +348,7 @@ onMounted(() => {
   padding: 4px;
   list-style: none;
   border: 1px solid var(--border-input);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface-2);
 }
 
@@ -360,7 +360,7 @@ onMounted(() => {
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -385,7 +385,7 @@ onMounted(() => {
   width: 44px;
   height: 44px;
   border: 1px solid var(--border-input);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface-2);
   color: var(--text);
   font-size: 22px;
@@ -437,7 +437,7 @@ onMounted(() => {
   min-height: 48px;
   padding: 0 44px 0 12px;
   border: 1px solid var(--border-input);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--text);
   font: inherit;
@@ -468,7 +468,7 @@ onMounted(() => {
   width: 100%;
   height: 54px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;

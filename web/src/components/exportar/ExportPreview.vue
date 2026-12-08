@@ -47,7 +47,7 @@ defineProps<{ period: string; filename: string; markdown: string }>()
   max-height: 50vh;
   overflow: auto;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
