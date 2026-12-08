@@ -30,6 +30,28 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip)
 
 
+def _settings_env_names() -> set[str]:
+    """Every environment variable `Settings` reads (field names and validation aliases)."""
+    names: set[str] = set()
+    for name, field in Settings.model_fields.items():
+        names.add(name.upper())
+        alias = field.validation_alias
+        choices = getattr(alias, "choices", [alias] if isinstance(alias, str) else [])
+        names.update(str(choice).upper() for choice in choices)
+    return names
+
+
+@pytest.fixture(autouse=True)
+def _isolate_from_container_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compose injects the developer's `.env` into the container; tests must not see it.
+
+    Without this, e.g. `DEV_LOGIN_ENABLED=true` in a local `.env` breaks the production
+    config tests. Only `TEST_LIBSQL_URL` (not a Settings field) survives.
+    """
+    for name in _settings_env_names():
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture(autouse=True)
 def _clean_settings_cache() -> Iterator[None]:
     get_settings.cache_clear()
@@ -101,6 +123,8 @@ def settings(db_url: str, make_settings: Callable[..., Settings]) -> Settings:
         google_client_id=TEST_CLIENT_ID,
         dev_login_enabled=False,
         allowed_emails=[],
+        # Far above what any test does; rate-limit tests lower it explicitly.
+        rate_limit_per_minute=100_000,
     )
 
 
@@ -142,13 +166,34 @@ def fake_google() -> FakeGoogle:
     return FakeGoogle()
 
 
+class FakeClock:
+    """Manual monotonic clock for the rate limiter: time only moves when a test says so."""
+
+    def __init__(self) -> None:
+        self.now = 1_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
 @pytest.fixture
-def make_client(settings: Settings, fake_google: FakeGoogle) -> Callable[..., TestClient]:
+def fake_clock() -> FakeClock:
+    return FakeClock()
+
+
+@pytest.fixture
+def make_client(
+    settings: Settings, fake_google: FakeGoogle, fake_clock: FakeClock
+) -> Callable[..., TestClient]:
     """Build an API client on `engine`; pass `settings` to use a variant, `csrf=False` to omit
     the `X-Requested-With` header. Each call has its own cookie jar."""
 
     def factory(engine: Engine, settings: Settings = settings, *, csrf: bool = False) -> TestClient:
-        app = create_app(settings)
+        # A new app means a new limiter: nothing carries over between clients or tests.
+        app = create_app(settings, clock=fake_clock)
         factory_ = sessionmaker(bind=engine, expire_on_commit=False)
 
         def override_session() -> Iterator[Session]:
@@ -193,9 +238,18 @@ def migrated_engine(
 
 @pytest.fixture
 def server_engine(
-    libsql_server_url: str, make_settings: Callable[..., Settings]
+    libsql_server_url: str,
+    make_settings: Callable[..., Settings],
+    alembic_config: Config,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[Engine]:
-    """Engine on the libSQL server (integration). The schema must be at head."""
+    """Engine on the libSQL server (integration), with the schema brought to head first.
+
+    Upgrading here (idempotent) keeps integration tests independent of execution order: a
+    fresh `db-test` has no tables until some test migrates it.
+    """
+    monkeypatch.setenv("DATABASE_URL", libsql_server_url)
+    command.upgrade(alembic_config, "head")
     engine = create_db_engine(make_settings(database_url=libsql_server_url))
     yield engine
     engine.dispose()

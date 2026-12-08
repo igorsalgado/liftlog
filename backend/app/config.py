@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -29,10 +29,12 @@ class Settings(BaseSettings):
     env: Literal["development", "preview", "production"] = "development"
     app_name: str = "Treino"
     database_url: str = ""
-    turso_auth_token: str = ""
+    turso_auth_token: SecretStr = SecretStr("")
     google_client_id: str = ""
-    jwt_secret: str = ""
+    jwt_secret: SecretStr = SecretStr("")
     session_days: int = 30
+    # Write requests per user per minute (best-effort, per process: ADR-11).
+    rate_limit_per_minute: int = Field(default=60, ge=1)
     allowed_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
     dev_login_enabled: bool = False
     version: str = Field(
@@ -55,7 +57,7 @@ class Settings(BaseSettings):
         differ per instance and break sessions, so both require a real JWT_SECRET.
         Dev login stays allowed in preview (CONTRACT §8.7), never in production.
         """
-        secret = self.jwt_secret.strip()
+        secret = self.jwt_secret.get_secret_value().strip()
         if self.env in ("preview", "production"):
             problems: list[str] = []
             if not secret:
@@ -77,7 +79,7 @@ class Settings(BaseSettings):
             logger.warning(
                 "JWT_SECRET is empty: using an ephemeral secret; sessions end on every restart"
             )
-            self.jwt_secret = secrets.token_urlsafe(48)
+            self.jwt_secret = SecretStr(secrets.token_urlsafe(48))
         return self
 
 

@@ -129,10 +129,11 @@ Gerado no celular a partir do Dexie (funciona offline) e também em `GET /api/v1
 ## 11. Segurança e privacidade
 
 - Isolamento por `user_id` da sessão em todas as consultas; ID alheio → `404`.
-- Limite de 60 requisições/minuto por usuário nas rotas de escrita (`429`).
+- Limite de 60 requisições/minuto por usuário nas rotas de escrita (`429` + `Retry-After`); em memória, por instância (ADR-11).
 - `DELETE /me` apaga usuário e todos os dados em cascata.
 - Cookies `Secure` em produção; CSRF mitigado por `SameSite=Lax` + exigência do header `X-Requested-With: treino` nas rotas que alteram dados.
-- Headers: `Content-Security-Policy` permitindo `accounts.google.com` para o GIS, `Referrer-Policy: strict-origin-when-cross-origin`.
+- Headers: `Content-Security-Policy` permitindo `accounts.google.com` para o GIS (no front, via `vercel.json`; a API usa `default-src 'none'`), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options`, `X-Frame-Options` e HSTS (detalhes em `docs/API.md`).
+- `GET /me/export` entrega todos os dados do usuário em JSON (LGPD), inclusive linhas apagadas.
 - Logs sem e-mail, token ou corpo de requisição.
 
 ## 12. Riscos

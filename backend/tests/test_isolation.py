@@ -230,3 +230,46 @@ def test_records_return_only_own_data(two_users: tuple[TestClient, TestClient]) 
     assert [i["weight_kg"] for i in records_b["peito"]] == [5.5]
     records_a = {g["category"]: g["items"] for g in a.get("/api/v1/records").json()}
     assert [i["weight_kg"] for i in records_a["peito"]] == [100.0]
+
+
+# --- GET /me/export, DELETE /me -----------------------------------------------------
+
+
+def test_account_export_contains_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:
+    a, b = two_users
+    mine = _own_data(a)
+
+    exported = a.get("/api/v1/me/export").json()
+    assert exported["user"]["email"] == "a@example.com"
+    assert [row["id"] for row in exported["exercises"]] == [mine["exercise"]["id"]]
+    assert len(exported["sets"]) == 2
+
+    seen = b.get("/api/v1/me/export", params={"user_id": _user_id(a)}).json()
+    assert seen["user"]["email"] == "b@example.com"
+    assert (seen["exercises"], seen["workouts"], seen["sets"]) == ([], [], [])
+
+    # B's own data of the same name is B's alone.
+    own = _own_data(b)
+    seen = b.get("/api/v1/me/export").json()
+    assert [row["id"] for row in seen["exercises"]] == [own["exercise"]["id"]]
+    assert ids_of(seen["sets"]).isdisjoint(ids_of(exported["sets"]))
+
+
+def test_deleting_an_account_never_touches_another_user(
+    two_users: tuple[TestClient, TestClient],
+) -> None:
+    a, b = two_users
+    a_id, b_id = _user_id(a), _user_id(b)
+    _own_data(a)
+    own = _own_data(b, reps=3)
+    before = b.get("/api/v1/me/export").json()
+
+    # A user_id in the query string or body is ignored: it is always the session's user.
+    response = a.delete("/api/v1/me", params={"user_id": b_id}, headers={"X-User-Id": b_id})
+    assert response.status_code == 204
+
+    assert a.get("/api/v1/me").status_code == 401
+    assert b.get("/api/v1/me").json()["id"] == b_id != a_id
+    assert b.get("/api/v1/me/export").json() == before
+    assert [e["id"] for e in b.get("/api/v1/exercises").json()] == [own["exercise"]["id"]]
+    assert len(_sync(b)["changes"]["sets"]) == 2
