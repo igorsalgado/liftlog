@@ -78,14 +78,14 @@ describe('Treino plan (US-1, US-5)', () => {
     const wrapper = await mountScreen()
     expect(wrapper.get('h1').text()).toBe('Treino de hoje')
     expect(wrapper.text()).toContain('Prefere montar a lista antes de começar?')
-    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('form.planner').exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('US-1: plans several exercises with Enter, keeps the field focused and the category', async () => {
     const wrapper = await mountScreen()
     await tapText(wrapper, 'Planejar treino')
-    expect(wrapper.find('form').exists()).toBe(true)
+    expect(wrapper.find('form.planner').exists()).toBe(true)
     // The full card is replaced by the quick-add bar.
     expect(wrapper.findAll('input[role="combobox"]')).toHaveLength(1)
 
@@ -151,7 +151,7 @@ describe('Treino plan (US-1, US-5)', () => {
     const wrapper = await mountScreen()
     await tapText(wrapper, 'Planejar treino')
     await tapText(wrapper, 'Pronto')
-    await vi.waitFor(() => expect(wrapper.find('form').exists()).toBe(false))
+    await vi.waitFor(() => expect(wrapper.find('form.planner').exists()).toBe(false))
     expect(wrapper.text()).toContain('Prefere montar a lista antes de começar?')
     wrapper.unmount()
   })
@@ -165,7 +165,7 @@ describe('Treino plan (US-1, US-5)', () => {
 
     const labels = wrapper.findAll('.treino__footer button').map((b) => b.text())
     expect(labels).toEqual(['+ Exercício', 'Planejar mais'])
-    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('form.planner').exists()).toBe(false)
     wrapper.unmount()
   })
 
