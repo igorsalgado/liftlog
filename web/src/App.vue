@@ -5,6 +5,7 @@ import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import FlashMessage from '@/components/FlashMessage.vue'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
 import UpdatePrompt from '@/components/UpdatePrompt.vue'
 import { useSessionSync } from '@/composables/useSessionSync'
@@ -64,6 +65,7 @@ const themeVars = {
         </van-tabbar-item>
       </van-tabbar>
     </template>
+    <FlashMessage />
     <UpdatePrompt />
   </van-config-provider>
 </template>

@@ -13,6 +13,8 @@
 
   --app-max-width: 480px;
   --tabbar-height: 64px;
+  /* How far the raised Treino button pokes above the tab bar. */
+  --tabbar-lift: 28px;
 
   --radius-sm: 10px;
   --radius-md: 14px;
@@ -30,7 +32,6 @@
   --van-cell-group-inset-radius: var(--radius-lg);
   --van-dialog-radius: var(--radius-lg);
   --van-dialog-background: var(--surface);
-  --van-notify-padding: 10px 16px;
   --van-stepper-input-height: 44px;
   --van-stepper-button-icon-color: var(--text);
   --van-radius-sm: var(--radius-sm);
@@ -100,19 +101,6 @@ body {
   text-transform: uppercase;
 }
 
-/* Flash banner (useFlash): fixed at the top, clear of the notch, inside the app column. */
-.van-notify.flash {
-  max-width: var(--app-max-width);
-  left: 50%;
-  right: auto;
-  width: 100%;
-  transform: translateX(-50%);
-  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
 /* Rounded controls everywhere (Vant renders these with its own square-ish defaults). */
 .van-field,
 .van-stepper__input,
@@ -133,8 +121,4 @@ body {
   color: var(--on-accent);
   background: var(--accent);
   border-color: var(--accent);
-}
-
-.van-notify.flash {
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
 }

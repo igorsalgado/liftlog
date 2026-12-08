@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ExerciseCard, { type CardDraft, type CardResult } from '@/components/treino/ExerciseCard.vue'
 import SavedExerciseRow from '@/components/treino/SavedExerciseRow.vue'
 import SyncChip from '@/components/treino/SyncChip.vue'
-import UndoToast from '@/components/treino/UndoToast.vue'
+import { useFlash } from '@/composables/useFlash'
 import { localToday, todayLabel, weightText } from '@/components/treino/format'
 import {
   listDay,
@@ -21,7 +21,6 @@ import { workoutTitle } from '@/domain/workoutTitle'
 
 const DEFAULT_CATEGORY: Category = 'peito'
 const DEFAULT_SETS = 3
-const UNDO_MS = 5000
 
 interface OpenCard {
   key: number
@@ -42,8 +41,7 @@ const lastCategory = ref<Category>(DEFAULT_CATEGORY)
 const pending = ref(0)
 const loading = ref(true)
 const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
-const toast = ref<{ message: string; undo: () => Promise<void> } | null>(null)
-let toastTimer: ReturnType<typeof setTimeout> | undefined
+const flash = useFlash()
 let cardKey = 0
 let outboxSub: Subscription | undefined
 
@@ -130,19 +128,16 @@ function snapshot(item: DayExercise): SaveExerciseInput {
   }
 }
 
-function showToast(message: string, undo: () => Promise<void>) {
-  clearTimeout(toastTimer)
-  toast.value = { message, undo }
-  toastTimer = setTimeout(() => (toast.value = null), UNDO_MS)
-}
-
-async function undo() {
-  const current = toast.value
-  clearTimeout(toastTimer)
-  toast.value = null
-  if (!current) return
-  await current.undo()
-  await load()
+function showUndo(message: string, undo: () => Promise<void>) {
+  flash.success(message, {
+    action: {
+      label: 'Desfazer',
+      run: async () => {
+        await undo()
+        await load()
+      },
+    },
+  })
 }
 
 async function onSave(result: CardResult) {
@@ -172,9 +167,9 @@ async function onSave(result: CardResult) {
   await load()
   if (previous) {
     const restore = snapshot(previous)
-    showToast('Exercício atualizado', () => saveExercise(restore))
+    showUndo('Exercício atualizado', () => saveExercise(restore))
   } else {
-    showToast('Exercício salvo', () => removeExerciseFromDay(wid, exerciseOrder))
+    showUndo('Exercício salvo', () => removeExerciseFromDay(wid, exerciseOrder))
   }
 }
 
@@ -185,7 +180,7 @@ async function onRemove() {
   await removeExerciseFromDay(currentWorkoutId.value, open.exerciseOrder)
   closeCard()
   await load()
-  showToast('Exercício removido', () => saveExercise(restore))
+  showUndo('Exercício removido', () => saveExercise(restore))
 }
 
 // Keep the screen on while a card is open (when the browser supports it).
@@ -235,7 +230,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('offline', setOffline)
   document.removeEventListener('visibilitychange', onVisibility)
   outboxSub?.unsubscribe()
-  clearTimeout(toastTimer)
   void syncWakeLock(false)
 })
 </script>
@@ -278,8 +272,6 @@ onBeforeUnmount(() => {
       @save="onSave"
     />
     <button v-else-if="!card && !loading" type="button" class="treino__add" @click="openNew">+ Exercício</button>
-
-    <UndoToast v-if="toast" :message="toast.message" @undo="undo" />
   </main>
 </template>
 
