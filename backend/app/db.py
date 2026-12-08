@@ -8,7 +8,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import Engine, create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -41,14 +41,25 @@ def build_connect_args(settings: Settings) -> dict[str, Any]:
     return {}
 
 
+def enable_foreign_keys(dbapi_connection: Any, _record: Any = None) -> None:
+    """SQLite only enforces FKs (and ON DELETE CASCADE) with this PRAGMA, per connection."""
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+    finally:
+        cursor.close()
+
+
 def create_db_engine(settings: Settings) -> Engine:
     if not settings.database_url.strip():
         raise RuntimeError("DATABASE_URL is not set; configure it (no file-based default).")
-    return create_engine(
+    engine = create_engine(
         to_sqlalchemy_url(settings.database_url),
         connect_args=build_connect_args(settings),
         pool_pre_ping=True,
     )
+    event.listen(engine, "connect", enable_foreign_keys)
+    return engine
 
 
 @lru_cache

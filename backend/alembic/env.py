@@ -3,10 +3,10 @@
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 
 from app.config import get_settings
-from app.db import build_connect_args, to_sqlalchemy_url
+from app.db import build_connect_args, enable_foreign_keys, to_sqlalchemy_url
 from app.models import Base
 
 config = context.config
@@ -38,6 +38,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     engine = create_engine(_database_url(), connect_args=build_connect_args(get_settings()))
+    event.listen(engine, "connect", enable_foreign_keys)
     with engine.connect() as connection:
         context.configure(
             connection=connection,

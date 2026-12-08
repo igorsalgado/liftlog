@@ -23,13 +23,13 @@ jobs:
         run: make setup-api
       - name: Lint
         run: make lint-api
-      - name: Tests (integration against libSQL from compose)
+      - name: Tests (integration against the ephemeral db-test libSQL)
         run: make test-api
       - name: Migrations on a clean database
         run: make migrate
       - name: Compose logs
         if: failure()
-        run: docker compose logs
+        run: docker compose --profile test logs
       - name: Tear down
         if: always()
         run: make down
