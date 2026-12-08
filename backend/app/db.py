@@ -36,8 +36,9 @@ def to_sqlalchemy_url(database_url: str) -> str:
 
 def build_connect_args(settings: Settings) -> dict[str, Any]:
     """Driver arguments; the auth token is only sent when configured."""
-    if settings.turso_auth_token:
-        return {"auth_token": settings.turso_auth_token}
+    token = settings.turso_auth_token.get_secret_value()
+    if token:
+        return {"auth_token": token}
     return {}
 
 

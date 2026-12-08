@@ -9,6 +9,7 @@ import pytest
 from conftest import TEST_JWT_SECRET, FakeGoogle
 from fastapi import Request
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import Engine, text
 
 from app.auth.session import create_session_token
@@ -198,7 +199,7 @@ def test_cookie_signed_with_another_secret(
 ) -> None:
     user = _login(api, fake_google)
     api.cookies.clear()
-    other = settings.model_copy(update={"jwt_secret": "another-secret-" + "y" * 40})
+    other = settings.model_copy(update={"jwt_secret": SecretStr("another-secret-" + "y" * 40)})
     token = create_session_token(user["id"], other)
     response = api.get(ME, headers={"Cookie": f"session={token}"})
     assert response.status_code == 401
@@ -224,7 +225,9 @@ def test_token_without_expiry_is_rejected(
 ) -> None:
     user = _login(api, fake_google)
     api.cookies.clear()
-    token = jwt.encode({"sub": user["id"]}, settings.jwt_secret, algorithm="HS256")
+    token = jwt.encode(
+        {"sub": user["id"]}, settings.jwt_secret.get_secret_value(), algorithm="HS256"
+    )
     response = api.get(ME, headers={"Cookie": f"session={token}"})
     assert response.status_code == 401
     assert response.json()["code"] == "not_authenticated"
@@ -414,8 +417,8 @@ def test_empty_secret_in_development_is_ephemeral_and_warns(
     with caplog.at_level(logging.WARNING, logger="app.config"):
         first = make_settings(env="development", jwt_secret="")
         second = make_settings(env="development", jwt_secret="")
-    assert len(first.jwt_secret) >= 32
-    assert first.jwt_secret != second.jwt_secret
+    assert len(first.jwt_secret.get_secret_value()) >= 32
+    assert first.jwt_secret.get_secret_value() != second.jwt_secret.get_secret_value()
     assert "ephemeral" in caplog.text
 
 
@@ -450,7 +453,8 @@ def test_configured_secret_is_kept_and_silent(
     make_settings: Callable[..., Settings], caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="app.config"):
-        assert make_settings(jwt_secret=TEST_JWT_SECRET).jwt_secret == TEST_JWT_SECRET
+        secret = make_settings(jwt_secret=TEST_JWT_SECRET).jwt_secret
+        assert secret.get_secret_value() == TEST_JWT_SECRET
     assert caplog.text == ""
 
 

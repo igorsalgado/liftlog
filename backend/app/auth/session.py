@@ -17,7 +17,7 @@ def create_session_token(user_id: str, settings: Settings, now: dt.datetime | No
     issued = now or dt.datetime.now(dt.UTC)
     expires = issued + dt.timedelta(days=settings.session_days)
     claims = {"sub": user_id, "iat": int(issued.timestamp()), "exp": int(expires.timestamp())}
-    return jwt.encode(claims, settings.jwt_secret, algorithm=_ALGORITHM)
+    return jwt.encode(claims, settings.jwt_secret.get_secret_value(), algorithm=_ALGORITHM)
 
 
 def read_session_token(token: str | None, settings: Settings) -> str:
@@ -27,7 +27,7 @@ def read_session_token(token: str | None, settings: Settings) -> str:
     try:
         claims = jwt.decode(
             token,
-            settings.jwt_secret,
+            settings.jwt_secret.get_secret_value(),
             algorithms=[_ALGORITHM],
             options={"require": ["sub", "iat", "exp"]},
         )

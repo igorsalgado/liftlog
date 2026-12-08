@@ -4,7 +4,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Annotated
 
-from fastapi import Cookie, Depends
+from fastapi import Cookie, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.auth.google import GoogleIdentity, verify_google_token
@@ -31,4 +31,32 @@ def current_user(
     user = db.get(User, user_id)
     if user is None:  # account deleted after the cookie was issued
         raise ApiError(401, "not_authenticated", "Não autenticado.")
+    return user
+
+
+def throttle_writes(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
+) -> None:
+    """Counts one write request against the session user's budget (ADR-11).
+
+    Runs before the user lookup, so a client over the limit does not reach the database.
+    """
+    user_id = read_session_token(token, settings)
+    retry_after = request.app.state.rate_limiter.hit(user_id)
+    if retry_after is not None:
+        raise ApiError(
+            429,
+            "rate_limited",
+            "Muitas requisições. Aguarde um instante e tente novamente.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def write_user(
+    _throttle: Annotated[None, Depends(throttle_writes)],
+    user: Annotated[User, Depends(current_user)],
+) -> User:
+    """`current_user` for routes that change data: same user, plus the per-user rate limit."""
     return user

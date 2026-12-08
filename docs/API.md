@@ -6,6 +6,9 @@ Formato JSON, snake_case. Datas `YYYY-MM-DD`; timestamps UTC ISO 8601 com miliss
 
 - **Sessão:** cookie `session` (JWT HS256, `Max-Age` = `SESSION_DAYS`, padrão 30 dias, `HttpOnly`, `Secure` fora de `development`, `SameSite=Lax`, `Path=/api`). `JWT_SECRET` real é obrigatório em `preview` e `production` (o app não sobe sem ele); em `development`, vazio gera um segredo efêmero com aviso no log.
 - **Escrita:** rotas `POST`, `PUT`, `PATCH`, `DELETE` exigem o header `X-Requested-With: treino` (inclusive `/auth/*`). Sem ele, ou com outro valor → `403 csrf_header_missing`. A checagem roda antes da validação do corpo.
+- **Limite de escrita:** 60 requisições por minuto **por usuário** (`RATE_LIMIT_PER_MINUTE`), em janela deslizante, nas rotas de escrita que exigem sessão: `POST /sync` e `DELETE /me`. Passou do limite → `429 rate_limited` com o header `Retry-After: <segundos>` (inteiro, no mínimo 1); requisições recusadas não contam, então esperar esse tempo basta. A contagem é por usuário (vários aparelhos dividem a cota) e roda depois do CSRF e antes de qualquer consulta ao banco. Leituras (`GET`) e `/auth/*` não são limitadas: o login exige um ID token válido do Google, e limitar por IP atrás do proxy da Vercel não é confiável. **Limitação:** o contador vive na memória de cada instância (ADR-11), então o teto real é por instância; é proteção contra cliente em laço, não contra ataque.
+- **Headers de segurança** em toda resposta da API (inclusive erros): `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (omitido apenas em `/api/v1/docs`, que só existe fora de produção), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e, fora de `development`, `Strict-Transport-Security: max-age=31536000`. A CSP do SPA (que libera o `accounts.google.com` para o GIS) é servida pela Vercel junto do front: está em `vercel.json` (`docs/DEPLOY.md`).
+- **Logs sem PII:** só IDs de usuário e códigos de erro; nunca e-mail, nome, token, cookie ou corpo de requisição. `JWT_SECRET` e `TURSO_AUTH_TOKEN` são `SecretStr` e aparecem mascarados em qualquer `repr`.
 - **Erros:** `{"detail": "mensagem em pt-BR", "code": "snake_case"}`.
 
 | Status | `code` exemplos |
@@ -17,7 +20,7 @@ Formato JSON, snake_case. Datas `YYYY-MM-DD`; timestamps UTC ISO 8601 com miliss
 | 405 | `method_not_allowed` |
 | 400 | `batch_too_large` (`POST /sync` com mais de 500 linhas) |
 | 409 | `conflict` |
-| 429 | `rate_limited` (60 req/min por usuário nas rotas de escrita) |
+| 429 | `rate_limited` (60 req/min por usuário nas rotas de escrita; header `Retry-After`) |
 | 500 | `internal_error` (falha inesperada; nada é gravado) |
 | 503 | `google_not_configured` (`GOOGLE_CLIENT_ID` vazio: recusa o login em vez de pular a checagem de audiência) |
 
@@ -63,13 +66,28 @@ Entrada: `{ "email": "dev@example.com" }`. Cria sessão sem Google: e-mail norma
 
 ### `GET /me` → `{ "id", "email", "name", "picture_url" }`
 
-### `DELETE /me` → `204`. Apaga o usuário e tudo dele (cascata) e o cookie.
+### `DELETE /me` → `204`
+
+Apaga o usuário e tudo dele numa única exclusão: a cascata do banco (`ON DELETE CASCADE`, `PRAGMA foreign_keys=ON`) remove exercícios, treinos e séries. Limpa o cookie `session` com os mesmos atributos do logout. Exige sessão e o header de CSRF, e conta no limite de escrita. Não há desfazer. Depois disso, o cookie antigo recebe `401 not_authenticated` (o usuário não existe mais) e um novo login com a mesma conta Google cria um usuário novo e vazio. O corpo e a query string são ignorados: o alvo é sempre o usuário da sessão. Falha inesperada → `500 internal_error`, com rollback.
 
 ### `GET /me/export` → `200 application/json`
 
+Exportação completa dos dados do usuário (LGPD, portabilidade). Exige sessão.
+
 ```json
-{ "user": {…}, "exercises": [ExerciseRow], "workouts": [WorkoutRow], "sets": [SetRow] }
+{
+  "user": { "id": "uuid", "email": "a@b.com", "name": "Igor", "picture_url": "https://…",
+            "created_at": "ts" },
+  "exercises": [ExerciseRow],
+  "workouts": [WorkoutRow],
+  "sets": [SetRow]
+}
 ```
+
+- **Inclui tudo que o usuário possui, também as linhas apagadas** (`deleted_at` preenchido): é uma exportação completa, e o formato é o mesmo de `/sync` (sem `user_id` nem `server_updated_at`; timestamps UTC com milissegundos; `weight_kg` número JSON). Quem quiser só o ativo filtra `deleted_at == null`.
+- Ordem estável: exercícios por criação, treinos por data, séries por treino, ordem do exercício e número da série.
+- Resposta com `Content-Disposition: attachment; filename="treino-dados.json"` e `Cache-Control: no-store`. Montada inteira na memória (sem paginação): suficiente para o volume de um usuário.
+- Não conta no limite de escrita (é `GET`).
 
 ### `POST /sync`
 

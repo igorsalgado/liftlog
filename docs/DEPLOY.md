@@ -60,10 +60,21 @@ turso db tokens create treino-prod   # → TURSO_AUTH_TOKEN
   ],
   "git": { "deploymentEnabled": false },
   "headers": [
-    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    {
+      "source": "/((?!api/).*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000" }
+      ]
+    }
   ]
 }
 ```
+
+**Headers de segurança.** A API (`/api/*`) já responde com os seus próprios, pelo middleware do FastAPI (`default-src 'none'`, nosniff, `X-Frame-Options: DENY`, HSTS fora de `development`); por isso a regra acima exclui `/api/`. O front estático é servido pela Vercel e recebe a CSP do SPA pelo `vercel.json`, que libera `accounts.google.com` para o Google Identity Services (script, estilo, iframe e conexões do botão de login). Ao criar o `vercel.json` real (tarefa de deploy), mantenha esse bloco e confira no navegador que o botão do Google carrega, sem violações de CSP no console, também com o service worker.
 
 ## 6. Checklist de smoke em produção
 

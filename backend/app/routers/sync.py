@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.auth.deps import current_user
+from app.auth.deps import write_user
 from app.core.errors import ApiError
 from app.db import get_session
 from app.models import User
@@ -46,7 +46,7 @@ def _to_response(result: SyncResult) -> SyncResponse:
 @router.post("/sync")
 def sync(
     body: SyncRequest,
-    user: Annotated[User, Depends(current_user)],
+    user: Annotated[User, Depends(write_user)],
     db: Annotated[Session, Depends(get_session)],
 ) -> SyncResponse:
     try:
