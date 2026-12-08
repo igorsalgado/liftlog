@@ -43,6 +43,23 @@ export interface SetRecord extends Syncable {
   weightKg: number
 }
 
+/**
+ * A planned exercise of the day that has no sets yet (ADR-12). Local only: not syncable,
+ * never in the outbox, never in the persisted workout title, history, RP or export.
+ */
+export interface PlanRecord {
+  /** `${date}:${nameNorm}`, natural key that prevents duplicates within a day. */
+  id: string
+  date: LocalDate
+  /** As typed: trimmed, spaces collapsed, at most 80 characters. */
+  name: string
+  nameNorm: string
+  category: Category
+  /** Position in the day, same sequence as the `sets` slots. */
+  exerciseOrder: number
+  createdAt: Timestamp
+}
+
 export interface OutboxEntry {
   /** Auto-increment, defines send order. */
   seq?: number
