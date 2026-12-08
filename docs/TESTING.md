@@ -14,6 +14,7 @@
 - Os testes rodam no container `api` do Docker Compose (ADR-09). Os de integração (`@pytest.mark.integration`) só rodam com `TEST_LIBSQL_URL` definida, apontando para o serviço `db` (`http://db:8080`).
 
 - Cada sessão de pytest usa um banco libSQL descartável: arquivo temporário via `sqlite+libsql:///tmp/test-<uuid>.db` (mais rápido) ou o servidor do compose/CI (`libsql-server`) para testes de integração. Migrations aplicadas no início (`alembic upgrade head`), transação com rollback por teste.
+- O CI (`.github/workflows/ci.yml`) roda os mesmos alvos `make` em container no runner Linux (ADR-09): job `backend` (`lint-api`, `test-api` com integração contra o serviço `db`, `migrate` em banco limpo) e job `frontend` (`lint-web`, `test-web`, `build`).
 - O job `deploy.yml` roda a suíte de API também contra um banco Turso de staging antes das migrations de produção (protege contra diferenças do dialeto).
 
 ## Fixtures compartilhadas (`shared/fixtures/`)
