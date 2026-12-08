@@ -123,11 +123,26 @@ onMounted(() => {
       </template>
 
       <p v-else class="login__error" role="alert">Login indisponível: Google não configurado.</p>
+
+      <p class="login__legal">
+        <a href="/privacidade.html">Política de privacidade</a> · <a href="/termos.html">Termos de serviço</a>
+      </p>
     </section>
   </main>
 </template>
 
 <style scoped>
+.login__legal {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.login__legal a {
+  color: var(--muted);
+}
+
 .login {
   display: flex;
   flex-direction: column;
