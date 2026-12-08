@@ -18,6 +18,20 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // Vendor code changes rarely: separate chunks keep it cached across app releases.
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined
+            if (id.includes('/vant/')) return 'vendor-vant'
+            if (id.includes('/dexie/')) return 'vendor-dexie'
+            if (/\/node_modules\/(vue|@vue|vue-router|pinia)\//.test(id)) return 'vendor-vue'
+            return undefined
+          },
+        },
+      },
+    },
     server: {
       host: true,
       port: 5173,

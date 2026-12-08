@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
+import { db } from '@/db/dexie'
 import { createAppRouter } from '@/router'
 
 const USER = { id: 'u1', email: 'dev@example.com', name: 'dev', picture_url: null }
@@ -43,7 +44,11 @@ async function submitEmail(wrapper: Awaited<ReturnType<typeof mountApp>>['wrappe
 }
 
 describe('login (B-16)', () => {
-  beforeEach(() => vi.unstubAllGlobals())
+  beforeEach(async () => {
+    vi.unstubAllGlobals()
+    // A previous login remembers the profile (optimistic start); start each case signed out.
+    await Promise.all(db.tables.map((table) => table.clear()))
+  })
   afterEach(() => vi.unstubAllGlobals())
 
   it('sends a visitor without session to /login and logs in with dev-login', async () => {
