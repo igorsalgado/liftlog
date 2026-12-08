@@ -37,7 +37,8 @@ export function pwaOptions(appName: string): Partial<VitePWAOptions> {
     workbox: {
       globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
       navigateFallback: '/index.html',
-      navigateFallbackDenylist: [/^\/api/],
+      // Legal pages are static files (Google OAuth consent links), not SPA routes.
+      navigateFallbackDenylist: [/^\/api/, /^\/(privacidade|termos)(\.html)?$/],
       cleanupOutdatedCaches: true,
       runtimeCaching: [
         {
