@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, FastAPI
 from app.config import Settings, get_settings
 from app.core.csrf import require_csrf_header
 from app.core.errors import register_error_handlers
-from app.routers import auth, exercises, health, me, records, sync, workouts
+from app.routers import auth, exercises, export, health, me, records, sync, workouts
 
 API_PREFIX = "/api/v1"
 
@@ -33,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(exercises.router)
     api.include_router(workouts.router)
     api.include_router(records.router)
+    api.include_router(export.router)
     app.include_router(api)
     return app
 
