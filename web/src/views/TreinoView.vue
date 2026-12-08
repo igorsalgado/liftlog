@@ -494,7 +494,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 16px 96px;
+  /* #app already reserves tab bar + lift + safe area; this is breathing room below the list. */
+  padding: 0 16px 24px;
 }
 
 .treino__header {

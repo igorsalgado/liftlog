@@ -98,7 +98,7 @@ const themeVars = {
   justify-content: center;
   min-height: 100vh;
   min-height: 100dvh;
-  margin-bottom: calc(-1 * (var(--tabbar-height) + env(safe-area-inset-bottom)));
+  margin-bottom: calc(-1 * (var(--tabbar-height) + var(--tabbar-lift, 0px) + env(safe-area-inset-bottom)));
   background: var(--bg);
 }
 

@@ -64,8 +64,8 @@ body {
   max-width: var(--app-max-width);
   min-height: 100vh;
   margin: 0 auto;
-  /* Room for the fixed tab bar plus the iOS home indicator. */
-  padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  /* Room for the fixed tab bar, the raised Treino button and the iOS home indicator. */
+  padding-bottom: calc(var(--tabbar-height) + var(--tabbar-lift, 0px) + env(safe-area-inset-bottom));
 }
 
 :focus-visible {
