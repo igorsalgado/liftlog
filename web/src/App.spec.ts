@@ -20,7 +20,7 @@ describe('App navigation', () => {
   it('renders the four tabs in order with pt-BR labels', async () => {
     const { wrapper } = await mountApp()
     const labels = wrapper.findAll('.van-tabbar-item').map((tab) => tab.text())
-    expect(labels).toEqual(['Treino', 'Histórico', 'RP', 'Exportar'])
+    expect(labels).toEqual(['Histórico', 'RP', 'Treino', 'Exportar', 'Perfil'])
   })
 
   it('shows the workout screen on /', async () => {
@@ -43,7 +43,19 @@ describe('App navigation', () => {
 })
 
 describe('config', () => {
-  it('defaults APP_NAME to Treino', () => {
-    expect(APP_NAME).toBe('Treino')
+  it('defaults APP_NAME to LiftLog', () => {
+    expect(APP_NAME).toBe('LiftLog')
+  })
+})
+
+describe('App boot', () => {
+  it('does not render the tab bar while the route guard is pending', async () => {
+    const router = createAppRouter(createMemoryHistory())
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    expect(wrapper.find('.van-tabbar').exists()).toBe(false)
+    expect(wrapper.find('.splash').exists()).toBe(true)
+    await router.push('/')
+    await flushPromises()
+    expect(wrapper.find('.van-tabbar').exists()).toBe(true)
   })
 })

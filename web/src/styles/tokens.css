@@ -9,6 +9,7 @@
   --muted: #9aa1ac;
   --accent: #c8f25a;
   --on-accent: #0e1013;
+  --danger: #ff6b6b;
 
   --app-max-width: 480px;
   --tabbar-height: 64px;
@@ -56,4 +57,34 @@ body {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Shared surface card (Perfil, Exportar, login). */
+.card {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.card__label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+/* Flash banner (useFlash): fixed at the top, clear of the notch, inside the app column. */
+.van-notify.flash {
+  max-width: var(--app-max-width);
+  left: 50%;
+  right: auto;
+  width: 100%;
+  transform: translateX(-50%);
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
 }

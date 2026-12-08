@@ -3,19 +3,29 @@ import { ConfigProvider as VanConfigProvider, Tabbar as VanTabbar, TabbarItem as
 import 'vant/es/config-provider/style'
 import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
-import { useRoute } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
 import UpdatePrompt from '@/components/UpdatePrompt.vue'
 import { useSessionSync } from '@/composables/useSessionSync'
 
 const route = useRoute()
+const router = useRouter()
 useSessionSync()
 
-const tabs: { to: string; label: string; icon: TabIconName }[] = [
-  { to: '/', label: 'Treino', icon: 'dumbbell' },
+// Nothing protected renders until the first navigation (and its auth guard) has settled.
+const ready = ref(false)
+void router.isReady().then(() => {
+  ready.value = true
+})
+const showTabbar = computed(() => ready.value && route.matched.length > 0 && !route.meta.public)
+
+const tabs: { to: string; label: string; icon: TabIconName; center?: boolean }[] = [
   { to: '/historico', label: 'Histórico', icon: 'history' },
   { to: '/rp', label: 'RP', icon: 'trophy' },
+  { to: '/', label: 'Treino', icon: 'dumbbell', center: true },
   { to: '/exportar', label: 'Exportar', icon: 'download' },
+  { to: '/perfil', label: 'Perfil', icon: 'user' },
 ]
 
 const themeVars = {
@@ -34,15 +44,26 @@ const themeVars = {
 
 <template>
   <van-config-provider theme="dark" :theme-vars="themeVars">
-    <router-view />
-    <van-tabbar v-if="!route.meta.public" route :border="true" safe-area-inset-bottom aria-label="Navegação principal">
-      <van-tabbar-item v-for="tab in tabs" :key="tab.to" :to="tab.to" replace>
-        {{ tab.label }}
-        <template #icon="{ active }">
-          <TabIcon :name="tab.icon" :active="active" />
-        </template>
-      </van-tabbar-item>
-    </van-tabbar>
+    <div v-if="!ready" class="splash" role="status" aria-label="Carregando">
+      <img src="/icon.svg" alt="" width="96" height="96">
+    </div>
+    <template v-else>
+      <router-view />
+      <van-tabbar v-if="showTabbar" route :border="true" safe-area-inset-bottom aria-label="Navegação principal">
+        <van-tabbar-item
+          v-for="tab in tabs"
+          :key="tab.to"
+          :to="tab.to"
+          replace
+          :class="{ 'tab-center': tab.center }"
+        >
+          {{ tab.label }}
+          <template #icon="{ active }">
+            <TabIcon :name="tab.icon" :active="active" :raised="tab.center" />
+          </template>
+        </van-tabbar-item>
+      </van-tabbar>
+    </template>
     <UpdatePrompt />
   </van-config-provider>
 </template>
@@ -56,9 +77,30 @@ const themeVars = {
   max-width: var(--app-max-width);
   margin: 0 auto;
   border-top: 1px solid var(--border);
+  overflow: visible;
 }
 
 .van-tabbar-item {
   min-height: 44px;
+}
+
+/* The raised Treino button pokes above the bar; its label stays on the bar. */
+.van-tabbar-item.tab-center {
+  overflow: visible;
+  color: var(--text);
+}
+
+.splash {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin-bottom: calc(-1 * (var(--tabbar-height) + env(safe-area-inset-bottom)));
+  background: var(--bg);
+}
+
+.splash img {
+  border-radius: 22px;
 }
 </style>

@@ -93,7 +93,7 @@ onMounted(() => {
 <template>
   <main class="login">
     <section class="login__hero">
-      <div class="login__icon" aria-hidden="true" />
+      <img class="login__icon" src="/icon.svg" alt="" width="88" height="88">
       <h1 class="login__title">{{ APP_NAME }}</h1>
       <p class="login__tagline">Registre seus treinos em poucos toques, mesmo sem internet.</p>
     </section>
@@ -164,28 +164,35 @@ onMounted(() => {
 }
 
 .login__icon {
-  width: 72px;
-  height: 72px;
-  border-radius: 18px;
-  background: var(--accent);
+  width: 88px;
+  height: 88px;
+  border-radius: 22px;
+  box-shadow: 0 8px 32px rgb(200 242 90 / 0.18);
 }
 
 .login__title {
-  margin: 0;
-  font-size: 28px;
-  font-weight: 700;
+  margin: 8px 0 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .login__tagline {
   margin: 0;
   max-width: 280px;
   color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
 }
 
 .login__actions {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--surface);
 }
 
 .login__dev {
