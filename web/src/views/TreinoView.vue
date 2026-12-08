@@ -2,8 +2,10 @@
 import { liveQuery, type Subscription } from 'dexie'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ExerciseCard, { type CardDraft, type CardResult } from '@/components/treino/ExerciseCard.vue'
-import SavedExerciseRow from '@/components/treino/SavedExerciseRow.vue'
+import ExerciseItem from '@/components/treino/ExerciseItem.vue'
+import PlannerBar from '@/components/treino/PlannerBar.vue'
 import SyncChip from '@/components/treino/SyncChip.vue'
+import { buildEntries, planErrorMessage } from '@/components/treino/planEntries'
 import { useFlash } from '@/composables/useFlash'
 import { localToday, todayLabel, weightText } from '@/components/treino/format'
 import {
@@ -12,8 +14,9 @@ import {
   saveExercise,
   type SaveExerciseInput,
 } from '@/db/repositories'
+import { listPlan, nextOrder, PlanError, planExercise, purgeStalePlan, removePlanned } from '@/db/plan'
 import { currentUserId, listExercises, pendingCount } from '@/db/treinoQueries'
-import type { DayExercise, DayView, ExerciseRecord } from '@/db/types'
+import type { DayExercise, DayView, ExerciseRecord, PlanRecord } from '@/db/types'
 import type { Category } from '@/domain/categories'
 import { exerciseId, newSetId, workoutId } from '@/domain/ids'
 import { normalize } from '@/domain/normalize'
@@ -34,6 +37,8 @@ interface OpenCard {
 const today = localToday()
 const userId = ref<string | null>(null)
 const day = ref<DayView | null>(null)
+const planned = ref<PlanRecord[]>([])
+const plannerOpen = ref(false)
 const exercises = ref<ExerciseRecord[]>([])
 const card = ref<OpenCard | null>(null)
 const preview = ref<{ name: string; category: Category } | null>(null)
@@ -45,12 +50,14 @@ const flash = useFlash()
 let cardKey = 0
 let outboxSub: Subscription | undefined
 
-const saved = computed(() => day.value?.exercises ?? [])
+const entries = computed(() => buildEntries(day.value?.exercises ?? [], planned.value))
+const taken = computed(() => new Set(entries.value.map((e) => e.key)))
 const currentWorkoutId = computed(() => (userId.value ? workoutId(userId.value, today) : null))
 
-// Live title: the open card counts as soon as it has a name (or is an edit).
+// Live title: planned items count as a preview (D3); the open card counts as soon as it has a
+// name (or is an edit).
 const title = computed(() => {
-  const slots = saved.value.map((e) => ({ order: e.exerciseOrder, category: e.exercise.category }))
+  const slots = entries.value.map((e) => ({ order: e.exerciseOrder, category: e.category }))
   const open = card.value
   const draft = preview.value
   if (open && draft && (open.draft.editing || draft.name.trim() !== '')) {
@@ -64,25 +71,27 @@ const title = computed(() => {
 
 async function load() {
   if (!currentWorkoutId.value) return
-  const [loadedDay, loadedExercises] = await Promise.all([
+  const [loadedDay, loadedPlan, loadedExercises] = await Promise.all([
     listDay(currentWorkoutId.value),
+    listPlan(today),
     listExercises(),
   ])
   day.value = loadedDay
+  planned.value = loadedPlan
   exercises.value = loadedExercises
-  const last = loadedDay?.exercises.at(-1)
-  if (last) lastCategory.value = last.exercise.category
+  const last = entries.value.at(-1)
+  if (last) lastCategory.value = last.category
 }
 
-function nextOrder(): number {
-  return saved.value.reduce((max, e) => Math.max(max, e.exerciseOrder + 1), 0)
-}
-
-function openNew() {
+async function openNew() {
+  plannerOpen.value = false
   preview.value = null
+  const order = currentWorkoutId.value
+    ? await nextOrder(currentWorkoutId.value, today)
+    : entries.value.length
   card.value = {
     key: ++cardKey,
-    exerciseOrder: nextOrder(),
+    exerciseOrder: order,
     previous: null,
     draft: {
       name: '',
@@ -91,6 +100,33 @@ function openNew() {
       editing: false,
     },
   }
+}
+
+function openPlanner() {
+  closeCard()
+  plannerOpen.value = true
+}
+
+function closePlanner() {
+  plannerOpen.value = false
+  if (entries.value.length === 0) void openNew()
+}
+
+async function addPlanned(input: { name: string; category: Category }): Promise<boolean> {
+  if (!userId.value) return false
+  try {
+    await planExercise({ userId: userId.value, date: today, ...input })
+  } catch (error) {
+    if (error instanceof PlanError) {
+      const existing = entries.value.find((e) => e.key === normalize(input.name))
+      flash.error(planErrorMessage(error, existing?.name ?? input.name.trim()))
+      return false
+    }
+    throw error
+  }
+  lastCategory.value = input.category
+  await load()
+  return true
 }
 
 function openEdit(item: DayExercise) {
@@ -162,6 +198,8 @@ async function onSave(result: CardResult) {
     })),
   })
   lastCategory.value = result.category
+  // Saved through the full card: it no longer is a planned (empty) exercise.
+  await removePlanned({ date: today, nameNorm: normalize(result.name) })
   const { previous, exerciseOrder } = open
   closeCard()
   await load()
@@ -213,6 +251,7 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibility)
   try {
     userId.value = await currentUserId()
+    await purgeStalePlan(today)
     await load()
     outboxSub = liveQuery(pendingCount).subscribe({
       next: (count) => (pending.value = count),
@@ -222,7 +261,7 @@ onMounted(async () => {
     // IndexedDB unavailable (private mode, tests without it): the empty card still works.
   }
   loading.value = false
-  if (saved.value.length === 0) openNew()
+  if (entries.value.length === 0) await openNew()
 })
 
 onBeforeUnmount(() => {
@@ -244,34 +283,64 @@ onBeforeUnmount(() => {
       <SyncChip :pending="pending" :online="online" />
     </header>
 
-    <ul v-if="saved.length > 0" class="treino__saved" aria-label="Exercícios salvos">
-      <template v-for="item in saved" :key="item.exerciseOrder">
-        <li v-if="card?.previous?.exerciseOrder === item.exerciseOrder" class="treino__editing">
-          <ExerciseCard
-            :key="card.key"
-            :draft="card.draft"
-            :exercises="exercises"
-            :today="today"
-            @change="preview = $event"
-            @save="onSave"
-            @remove="onRemove"
-            @cancel="closeCard"
-          />
-        </li>
-        <SavedExerciseRow v-else :item="item" @edit="openEdit(item)" />
-      </template>
+    <ul v-if="loading" class="treino__skeleton" aria-busy="true" aria-label="Carregando treino">
+      <li v-for="n in 2" :key="n" class="treino__skeleton-row" />
     </ul>
 
-    <ExerciseCard
-      v-if="card && !card.previous"
-      :key="card.key"
-      :draft="card.draft"
-      :exercises="exercises"
-      :today="today"
-      @change="preview = $event"
-      @save="onSave"
-    />
-    <button v-else-if="!card && !loading" type="button" class="treino__add" @click="openNew">+ Exercício</button>
+    <template v-else>
+      <PlannerBar
+        v-if="plannerOpen"
+        v-model:category="lastCategory"
+        :exercises="exercises"
+        :taken="taken"
+        :submit="addPlanned"
+        @done="closePlanner"
+      />
+
+      <ul v-if="entries.length > 0" class="treino__list" aria-label="Exercícios de hoje">
+        <template v-for="entry in entries" :key="entry.key">
+          <li
+            v-if="entry.kind === 'done' && card?.previous?.exerciseOrder === entry.exerciseOrder"
+            class="treino__editing"
+          >
+            <ExerciseCard
+              :key="card.key"
+              :draft="card.draft"
+              :exercises="exercises"
+              :today="today"
+              @change="preview = $event"
+              @save="onSave"
+              @remove="onRemove"
+              @cancel="closeCard"
+            />
+          </li>
+          <ExerciseItem
+            v-else
+            :entry="entry"
+            @edit="entry.kind === 'done' && openEdit(entry.item)"
+          />
+        </template>
+      </ul>
+
+      <ExerciseCard
+        v-if="card && !card.previous"
+        :key="card.key"
+        :draft="card.draft"
+        :exercises="exercises"
+        :today="today"
+        @change="preview = $event"
+        @save="onSave"
+      />
+
+      <div v-if="entries.length === 0 && !plannerOpen" class="treino__empty">
+        <p class="treino__hint">Prefere montar a lista antes de começar?</p>
+        <button type="button" class="treino__secondary" @click="openPlanner">Planejar treino</button>
+      </div>
+      <div v-else-if="!card && !plannerOpen" class="treino__footer">
+        <button type="button" class="treino__secondary" @click="openNew">+ Exercício</button>
+        <button type="button" class="treino__secondary" @click="openPlanner">Planejar mais</button>
+      </div>
+    </template>
   </main>
 </template>
 
@@ -308,7 +377,7 @@ onBeforeUnmount(() => {
   line-height: 1.2;
 }
 
-.treino__saved {
+.treino__list {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -321,8 +390,48 @@ onBeforeUnmount(() => {
   list-style: none;
 }
 
-.treino__add {
-  width: 100%;
+.treino__skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.treino__skeleton-row {
+  height: 68px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  animation: treino-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes treino-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.treino__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.treino__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.treino__footer {
+  display: flex;
+  gap: 10px;
+}
+
+.treino__secondary {
+  flex: 1;
   min-height: 54px;
   border: 1.5px dashed var(--border-input);
   border-radius: var(--radius-md);
