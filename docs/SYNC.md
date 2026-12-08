@@ -56,6 +56,18 @@ Para cada entidade, na ordem **exercises → workouts → sets** (respeita as FK
 
 Depois do push, o **pull**: linhas do usuário com `server_updated_at > cursor` (ou todas se `cursor` for `null`), limitadas a 1000 no total, ordenadas por `server_updated_at`. Se bater o limite, `has_more: true` e o `cursor` devolvido é o `server_updated_at` da última linha enviada; senão, o `cursor` é o `now()` capturado **antes** do pull.
 
+**Detalhes que o código garante (B-09):**
+
+- **Cursor opaco:** texto UTC com microssegundos (`2026-12-07T21:15:03.120456Z`). O cliente só guarda e devolve; o servidor aceita qualquer ISO 8601 com fuso.
+- **`server_updated_at` estritamente crescente:** cada linha escrita num push recebe seu próprio valor (`now`, `now + 1 µs`, …), sempre acima do maior existente do usuário.
+- **Empate no corte:** o pull nunca separa um grupo de linhas com o mesmo `server_updated_at`, então a página pode passar de 1000. `has_more` significa que existe linha com timestamp maior que o corte.
+- **Folga do cursor:** sem `has_more`, o cursor devolvido é `max(cursor recebido, now − 60 s)`, não `now`. Um push concorrente de outro aparelho pode ter carimbado linhas antes do nosso `now` sem ter feito commit ainda; com `now`, elas seriam puladas para sempre. A folga (maior que os 30 s de `maxDuration` da função) faz essas linhas voltarem no próximo pull, ao custo de reenviar as linhas recentes, o que é inofensivo, porque o pull é idempotente. Com `has_more`, o cursor é o `server_updated_at` da última linha enviada, para garantir progresso.
+- **Pai inexistente ou de outro usuário:** os dois casos dão `foreign_owner`, para não revelar existência. Pais podem ser criados no mesmo lote. Ordem de checagem das séries: dono da linha, depois pais, depois `updated_at`.
+- **ID de outro usuário:** um id de exercício ou treino de outro usuário vira `invalid_id`, porque o id é derivado do `user_id` da sessão e é checado antes da busca.
+- **Eco:** o pull devolve também as linhas que o próprio push acabou de escrever. É inofensivo (o cliente aplica se `updated_at >=`).
+- **Falha no banco:** rollback total e `500 internal_error`, sem estado parcial e sem vazar a mensagem do driver.
+- **Risco aceito (LWW puro):** um aparelho com relógio adiantado faz o `updated_at` dele vencer as edições seguintes daquela linha até o relógio real alcançá-lo.
+
 Tudo numa transação. A operação é idempotente: reenviar o mesmo lote não muda nada.
 
 ## Casos que precisam de teste

@@ -15,8 +15,10 @@ Formato JSON, snake_case. Datas `YYYY-MM-DD`; timestamps UTC ISO 8601 com miliss
 | 403 | `email_not_allowed`, `csrf_header_missing` |
 | 404 | `not_found` (inclusive recurso de outro usuário e rota inexistente) |
 | 405 | `method_not_allowed` |
+| 400 | `batch_too_large` (`POST /sync` com mais de 500 linhas) |
 | 409 | `conflict` |
 | 429 | `rate_limited` (60 req/min por usuário nas rotas de escrita) |
+| 500 | `internal_error` (falha inesperada; nada é gravado) |
 | 503 | `google_not_configured` (`GOOGLE_CLIENT_ID` vazio: recusa o login em vez de pular a checagem de audiência) |
 
 - **Validação Pydantic:** `422` do FastAPI é convertido para `400 validation_error` com `errors: [{"field": "credential", "code": "<tipo do pydantic>"}]`. O valor enviado nunca é ecoado.
@@ -84,7 +86,18 @@ Entrada:
 }
 ```
 
-`cursor` é `null` no primeiro sync. Máximo de 500 linhas somadas por requisição (o cliente fatia).
+`cursor` é `null` no primeiro sync e, depois, o valor opaco devolvido pelo servidor (UTC com microssegundos). Máximo de 500 linhas somadas por requisição (o cliente fatia); acima disso → `400 batch_too_large` e nada é aplicado. Cursor mal formado → `400 validation_error` (`field: "cursor"`).
+
+**Cada linha é validada sozinha.** Uma linha inválida vai para `rejected` e as válidas do mesmo lote são aplicadas. Regras por linha:
+
+- timestamps com fuso, entre os anos 1970 e 2999;
+- IDs em UUID minúsculo com hífens;
+- inteiros estritos (nada de `"10"`, `10.0` ou `true`);
+- `exercise_order` de 0 a 9999, `set_number` de 1 a 99, `reps` de 1 a 999;
+- `weight_kg` de 0 a 999,99, com no máximo 2 casas;
+- `name` com 1 a 80 caracteres após trim, e forma normalizada não vazia, de no máximo 80.
+
+Campos extras, como `user_id`, são ignorados: a linha vai sempre para o usuário da sessão.
 
 Saída `200`:
 
@@ -96,6 +109,10 @@ Saída `200`:
   "has_more": false
 }
 ```
+
+- `rejected[].entity` ∈ `exercises | workouts | sets`; `id` é `null` quando a linha não tem id legível; `code` ∈ `validation_error | invalid_id | foreign_owner`.
+- Linhas devolvidas não trazem `user_id` nem `server_updated_at`; timestamps em UTC com milissegundos e `Z`; `weight_kg` é número JSON; linhas apagadas (`deleted_at`) também vêm no pull.
+- Falha inesperada no banco → `500 internal_error`, com rollback total.
 
 Regras completas em `docs/SYNC.md`.
 

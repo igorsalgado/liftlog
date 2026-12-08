@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, FastAPI
 from app.config import Settings, get_settings
 from app.core.csrf import require_csrf_header
 from app.core.errors import register_error_handlers
-from app.routers import auth, health, me
+from app.routers import auth, health, me, sync
 
 API_PREFIX = "/api/v1"
 
@@ -29,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.dev_login_enabled:
         api.include_router(auth.dev_router)
     api.include_router(me.router)
+    api.include_router(sync.router)
     app.include_router(api)
     return app
 
