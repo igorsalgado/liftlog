@@ -7,6 +7,7 @@ O mesmo texto precisa sair do front (`web/src/export/markdown.ts`) e do back (`b
 - `today`: data local (`YYYY-MM-DD`)
 - `days`: 1, 3 ou 7 → período `[today - (days-1), today]`
 - Todas as séries não apagadas do usuário (o RP do dia precisa do histórico anterior)
+- Exercícios planejados sem séries (plano local da tela Treino, ADR-12) não existem para o export.
 
 ## Regras de formatação
 
