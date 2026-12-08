@@ -17,10 +17,19 @@ const props = defineProps<{
   today: string
   /** Moves the focus to the reps field when the item opens (after "Pronto"). */
   autofocus?: boolean
+  /** Organize mode (B-32): no expanding; planned-empty items get move/remove buttons. */
+  organizing?: boolean
+  canMoveUp?: boolean
+  canMoveDown?: boolean
   /** Registers the set; resolves `true` on success (errors are flashed by the caller). */
   register: (reps: number, weightKg: number) => Promise<boolean>
 }>()
-const emit = defineEmits<{ toggle: []; edit: [] }>()
+const emit = defineEmits<{
+  toggle: []
+  edit: []
+  move: [direction: 'up' | 'down']
+  remove: []
+}>()
 
 const flash = useFlash()
 const uid = Math.random().toString(36).slice(2, 8)
@@ -39,8 +48,12 @@ const nextRow = ref<HTMLElement | null>(null)
 const sets = computed(() => (props.entry.kind === 'done' ? props.entry.item.sets : []))
 const nextNumber = computed(() => sets.value.length + 1)
 const full = computed(() => sets.value.length >= MAX_SETS_PER_EXERCISE)
-const summary = computed(() => (sets.value.length > 0 ? setsLine(sets.value) : 'Sem séries ainda'))
-const open = computed(() => props.expanded && !props.disabled)
+const summary = computed(() => {
+  if (props.organizing && sets.value.length > 0) return 'Já tem séries'
+  return sets.value.length > 0 ? setsLine(sets.value) : 'Sem séries ainda'
+})
+const open = computed(() => props.expanded && !props.disabled && !props.organizing)
+const canReorder = computed(() => props.organizing && props.entry.kind === 'planned')
 
 /** D6: set 1 from the last workout; the next ones from the previous set of today. */
 async function prefill() {
@@ -130,7 +143,7 @@ async function submit() {
         class="item__toggle"
         :aria-expanded="open"
         :aria-controls="bodyId"
-        :disabled="disabled"
+        :disabled="disabled || organizing"
         @click="emit('toggle')"
       >
         <svg
@@ -147,12 +160,42 @@ async function submit() {
           <span class="item__name">{{ entry.name }}</span>
           <span class="item__sets">{{ summary }}</span>
         </span>
-        <svg class="item__chevron" viewBox="0 0 24 24" aria-hidden="true">
+        <svg v-if="!organizing" class="item__chevron" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
         </svg>
       </button>
+      <div v-if="canReorder" class="item__organize">
+        <button
+          :id="`move-up-${entry.key}`"
+          type="button"
+          class="item__edit"
+          :aria-label="`Mover ${entry.name} para cima`"
+          :disabled="!canMoveUp"
+          @click="emit('move', 'up')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+        </button>
+        <button
+          :id="`move-down-${entry.key}`"
+          type="button"
+          class="item__edit"
+          :aria-label="`Mover ${entry.name} para baixo`"
+          :disabled="!canMoveDown"
+          @click="emit('move', 'down')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+        <button
+          type="button"
+          class="item__edit item__edit--danger"
+          :aria-label="`Remover ${entry.name} do plano`"
+          @click="emit('remove')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
       <button
-        v-if="entry.kind === 'done'"
+        v-else-if="entry.kind === 'done' && !organizing"
         type="button"
         class="item__edit"
         :aria-label="`Editar ${entry.name}`"
@@ -336,6 +379,20 @@ async function submit() {
   background: transparent;
   color: var(--muted);
   cursor: pointer;
+}
+
+.item__organize {
+  display: flex;
+  flex: none;
+}
+
+.item__edit:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.item__edit--danger {
+  color: var(--danger);
 }
 
 .item__edit svg {
