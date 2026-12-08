@@ -125,7 +125,7 @@ onMounted(() => {
       <p v-else class="login__error" role="alert">Login indisponível: Google não configurado.</p>
 
       <p class="login__legal">
-        <a href="/privacidade.html">Política de privacidade</a> · <a href="/termos.html">Termos de serviço</a>
+        <a href="/privacidade">Política de privacidade</a> · <a href="/termos">Termos de serviço</a>
       </p>
     </section>
   </main>
