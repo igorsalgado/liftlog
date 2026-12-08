@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "dexie": "4.4.7",
     "pinia": "4.1.0",
     "vant": "4.10.2",
     "vue": "3.5.47",
@@ -25,6 +26,7 @@
     "@vue/test-utils": "2.6.0",
     "eslint": "10.16.0",
     "eslint-plugin-vue": "10.13.0",
+    "fake-indexeddb": "6.2.9",
     "globals": "17.15.0",
     "jsdom": "31.0.1",
     "typescript": "6.0.3",
