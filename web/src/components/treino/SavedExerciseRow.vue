@@ -41,7 +41,7 @@ const line = computed(() => setsLine(props.item.sets))
   gap: 12px;
   padding: 12px 8px 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 
@@ -98,7 +98,7 @@ const line = computed(() => setsLine(props.item.sets))
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted);
   cursor: pointer;

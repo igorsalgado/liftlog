@@ -200,10 +200,10 @@ async function deleteAccount() {
 }
 
 .perfil__danger {
-  --van-button-default-color: #ff6b6b;
+  --van-button-default-color: var(--danger);
   --van-button-plain-background: transparent;
-  border-color: #ff6b6b;
-  color: #ff6b6b;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .perfil__legal {

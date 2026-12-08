@@ -37,7 +37,7 @@ const paths: Record<TabIconName, string> = {
   justify-content: center;
   width: 56px;
   height: 32px;
-  border-radius: 16px;
+  border-radius: var(--radius-pill);
   background: transparent;
 }
 

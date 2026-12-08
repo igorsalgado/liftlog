@@ -3,8 +3,8 @@ import { Button as VanButton, Field as VanField, Skeleton as VanSkeleton } from 
 import 'vant/es/button/style'
 import 'vant/es/field/style'
 import 'vant/es/skeleton/style'
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '@/config'
 import { loginErrorMessage, type LoginCredentials, useAuthStore } from '@/stores/auth'
 
@@ -21,8 +21,9 @@ declare global {
 
 const GIS_SRC = 'https://accounts.google.com/gsi/client'
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID ?? ''
-/** Without a Google client in dev, log in with `/auth/dev-login` (backend flag DEV_LOGIN_ENABLED). */
-const devLogin = !clientId && import.meta.env.DEV
+/** Hidden dev escape hatch: no Google client, dev build and `/login?dev` (backend flag DEV_LOGIN_ENABLED). */
+const route = useRoute()
+const devLogin = computed(() => !clientId && import.meta.env.DEV && route.query.dev !== undefined)
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -122,7 +123,10 @@ onMounted(() => {
         <van-button v-if="gisState === 'failed'" block plain @click="setupGoogle">Tentar de novo</van-button>
       </template>
 
-      <p v-else class="login__error" role="alert">Login indisponível: Google não configurado.</p>
+      <template v-else>
+        <van-button block plain disabled>Entrar com Google</van-button>
+        <p class="login__error" role="alert">Login indisponível: Google não configurado.</p>
+      </template>
 
       <p class="login__legal">
         <a href="/privacidade">Política de privacidade</a> · <a href="/termos">Termos de serviço</a>
@@ -166,7 +170,7 @@ onMounted(() => {
 .login__icon {
   width: 88px;
   height: 88px;
-  border-radius: 22px;
+  border-radius: var(--radius-xl);
   box-shadow: 0 8px 32px rgb(200 242 90 / 0.18);
 }
 
@@ -191,7 +195,7 @@ onMounted(() => {
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
 }
 
@@ -214,7 +218,7 @@ onMounted(() => {
 .login__error {
   margin: 0;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
   text-align: center;

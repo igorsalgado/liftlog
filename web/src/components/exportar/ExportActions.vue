@@ -95,7 +95,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer))
 
 .actions__button {
   min-height: 48px;
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--border-input);
   background: var(--surface-2);
   color: var(--text);

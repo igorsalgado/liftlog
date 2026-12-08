@@ -101,6 +101,6 @@ const themeVars = {
 }
 
 .splash img {
-  border-radius: 22px;
+  border-radius: var(--radius-xl);
 }
 </style>
