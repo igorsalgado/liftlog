@@ -7,4 +7,7 @@ import './styles/tokens.css'
 
 document.title = APP_NAME
 
-createApp(App).use(createPinia()).use(createAppRouter()).mount('#app')
+createApp(App)
+  .use(createPinia())
+  .use(createAppRouter(undefined, { auth: true }))
+  .mount('#app')
