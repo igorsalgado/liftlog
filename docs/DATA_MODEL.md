@@ -113,4 +113,40 @@ db.version(1).stores({
 })
 ```
 
+### Dexie v2: tabela `plan` (ADR-12)
+
+`SCHEMA_V1` fica intacto; `SCHEMA_V2` o repete e acrescenta a tabela local `plan`. Não há `upgrade()` de dados: as demais tabelas não mudam.
+
+```ts
+db.version(2).stores({
+  ...SCHEMA_V1,
+  plan: 'id, date, [date+exerciseOrder]'   // plano do dia, só no aparelho
+})
+```
+
+`PlanRecord` (`web/src/db/types.ts`; não é `Syncable`, sem `deletedAt`):
+
+| Campo | Tipo | Regra |
+| --- | --- | --- |
+| `id` | string | `${date}:${nameNorm}`; chave natural, impede duplicata no dia |
+| `date` | `LocalDate` | data local do treino |
+| `name` | string | como digitado, trim e espaços colapsados, até 80 caracteres |
+| `nameNorm` | string | `normalize(name)` |
+| `category` | `Category` | uma das 5 categorias |
+| `exerciseOrder` | number | posição no dia, na mesma sequência dos slots de `sets` |
+| `createdAt` | `Timestamp` | UTC ISO com ms |
+
+Ciclo de vida e regras:
+
+- **Criação:** `planExercise` (recusa nome vazio, duplicado no dia e mais de 20 exercícios no dia). Não toca `exercises`, `workouts` nem `sets`.
+- **IDs:** o plano não guarda `exerciseId` nem `workoutId`. Os UUIDv5 são calculados só na primeira série registrada (`registerSet`), com `userId` e data/nome, como em `saveExercise`. Série continua UUIDv4.
+- **Ordem:** `nextOrder = max(ordem de sets ativos do dia, ordem de plan do dia) + 1`; ao registrar a 1ª série, `sets.exerciseOrder` recebe a ordem do plano.
+- **Saída do plano:** a 1ª série registrada remove a linha de `plan` na mesma transação; `undoRegisterSet` da 1ª série a devolve. `removePlanned` apaga a linha (Desfazer a recoloca).
+- **Descarte:** `purgeStalePlan` apaga `date < hoje` ao abrir a tela Treino.
+- **Logout e apagar conta:** `plan` é limpa junto com as demais tabelas.
+- **Nunca na outbox:** nenhuma operação do plano enfileira mudança; o servidor não conhece a tabela.
+- **Upgrade:** Dexie sobe de v1 para v2 sozinho; `db.on('versionchange')` fecha o banco e recarrega para não travar com aba antiga aberta.
+
+Contrato completo: `docs/specs/treino-plano-antecipado.md`.
+
 Campos no front em camelCase; a API usa snake_case. A conversão fica em `web/src/api/mappers.ts`.
