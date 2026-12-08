@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { liveQuery, type Subscription } from 'dexie'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ExerciseCard, { type CardDraft, type CardResult } from '@/components/treino/ExerciseCard.vue'
 import ExerciseItem from '@/components/treino/ExerciseItem.vue'
 import PlannerBar from '@/components/treino/PlannerBar.vue'
@@ -16,12 +16,14 @@ import {
 } from '@/db/repositories'
 import {
   listPlan,
+  movePlanned,
   nextOrder,
   PlanError,
   planExercise,
   purgeStalePlan,
   registerSet,
   removePlanned,
+  restorePlanned,
   undoRegisterSet,
 } from '@/db/plan'
 import { currentUserId, listExercises, pendingCount } from '@/db/treinoQueries'
@@ -48,6 +50,9 @@ const userId = ref<string | null>(null)
 const day = ref<DayView | null>(null)
 const planned = ref<PlanRecord[]>([])
 const plannerOpen = ref(false)
+const organizing = ref(false)
+const announcement = ref('')
+const doneButton = ref<HTMLButtonElement | null>(null)
 const expandedKey = ref<string | null>(null)
 const autofocusKey = ref<string | null>(null)
 const exercises = ref<ExerciseRecord[]>([])
@@ -95,6 +100,7 @@ async function load() {
 }
 
 async function openNew() {
+  organizing.value = false
   plannerOpen.value = false
   expandedKey.value = null
   preview.value = null
@@ -115,6 +121,7 @@ async function openNew() {
 }
 
 function openPlanner() {
+  organizing.value = false
   closeCard()
   plannerOpen.value = true
 }
@@ -129,6 +136,64 @@ function closePlanner() {
   const first = entries.value.find((e) => e.kind === 'planned') ?? entries.value[0]
   expandedKey.value = first.key
   autofocusKey.value = first.key
+}
+
+// Organize mode (B-32): only planned-empty items move or go away.
+const plannedEntries = computed(() => entries.value.filter((e) => e.kind === 'planned'))
+
+function plannedIndex(entry: DayEntry): number {
+  return plannedEntries.value.findIndex((e) => e.key === entry.key)
+}
+
+function startOrganizing() {
+  closeCard()
+  plannerOpen.value = false
+  expandedKey.value = null
+  announcement.value = ''
+  organizing.value = true
+}
+
+watch(
+  () => plannedEntries.value.length,
+  (count) => {
+    if (count === 0) organizing.value = false
+  },
+)
+
+async function onMove(entry: DayEntry, direction: 'up' | 'down') {
+  await movePlanned({ date: today, nameNorm: entry.key, direction })
+  await load()
+  const position = entries.value.findIndex((e) => e.key === entry.key) + 1
+  announcement.value = `${entry.name} movido para a posição ${position} de ${entries.value.length}.`
+  // The node moved in the list: give the focus back to the button that was used.
+  await nextTick()
+  const same = document.getElementById(`move-${direction}-${entry.key}`)
+  const other = document.getElementById(`move-${direction === 'up' ? 'down' : 'up'}-${entry.key}`)
+  ;((same as HTMLButtonElement | null)?.disabled ? other : same)?.focus()
+}
+
+async function onRemovePlanned(entry: DayEntry) {
+  const record = await removePlanned({ date: today, nameNorm: entry.key })
+  await load()
+  if (!record) return
+  announcement.value = `${entry.name} removido do plano.`
+  flash.success(`${entry.name} removido do plano.`, {
+    action: {
+      label: 'Desfazer',
+      run: async () => {
+        const restored = userId.value ? await restorePlanned(record, userId.value) : false
+        await load()
+        if (!restored) flash.error(`${entry.name} já tem séries e não voltou ao plano.`)
+      },
+    },
+  })
+  if (entries.value.length === 0) {
+    organizing.value = false
+    await openNew()
+    return
+  }
+  await nextTick()
+  doneButton.value?.focus()
 }
 
 function toggle(key: string) {
@@ -184,6 +249,7 @@ async function addPlanned(input: { name: string; category: Category }): Promise<
 }
 
 function openEdit(item: DayExercise) {
+  organizing.value = false
   preview.value = null
   expandedKey.value = null
   card.value = {
@@ -352,6 +418,18 @@ onBeforeUnmount(() => {
         @done="closePlanner"
       />
 
+      <div v-if="plannedEntries.length > 0 && !card && !plannerOpen" class="treino__listbar">
+        <button
+          ref="doneButton"
+          type="button"
+          class="treino__organize"
+          @click="organizing ? (organizing = false) : startOrganizing()"
+        >
+          {{ organizing ? 'Concluir' : 'Organizar' }}
+        </button>
+      </div>
+      <p class="visually-hidden" aria-live="polite">{{ announcement }}</p>
+
       <ul v-if="entries.length > 0" class="treino__list" aria-label="Exercícios de hoje">
         <template v-for="entry in entries" :key="entry.key">
           <li
@@ -375,10 +453,15 @@ onBeforeUnmount(() => {
             :expanded="expandedKey === entry.key"
             :disabled="card?.previous != null"
             :autofocus="autofocusKey === entry.key"
+            :organizing="organizing"
+            :can-move-up="plannedIndex(entry) > 0"
+            :can-move-down="plannedIndex(entry) < plannedEntries.length - 1"
             :user-id="userId ?? ''"
             :today="today"
             :register="(reps, weightKg) => onRegister(entry, reps, weightKg)"
             @toggle="toggle(entry.key)"
+            @move="onMove(entry, $event)"
+            @remove="onRemovePlanned(entry)"
             @edit="entry.kind === 'done' && openEdit(entry.item)"
           />
         </template>
@@ -398,7 +481,7 @@ onBeforeUnmount(() => {
         <p class="treino__hint">Prefere montar a lista antes de começar?</p>
         <button type="button" class="treino__secondary" @click="openPlanner">Planejar treino</button>
       </div>
-      <div v-else-if="!card && !plannerOpen" class="treino__footer">
+      <div v-else-if="!card && !plannerOpen && !organizing" class="treino__footer">
         <button type="button" class="treino__secondary" @click="openNew">+ Exercício</button>
         <button type="button" class="treino__secondary" @click="openPlanner">Planejar mais</button>
       </div>
@@ -437,6 +520,34 @@ onBeforeUnmount(() => {
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
+}
+
+.treino__listbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -4px;
+}
+
+.treino__organize {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .treino__list {
