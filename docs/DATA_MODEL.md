@@ -63,7 +63,7 @@ Front: usar `uuid` (`v5`, `v4`). Back: `uuid.uuid5`, `uuid.uuid4`. Teste em `sha
 | `created_at`, `updated_at`, `server_updated_at` | DateTime(tz) | |
 | `deleted_at` | DateTime(tz) | nulo |
 
-### `sets`
+### `sets` (classe `WorkoutSet`)
 
 | Coluna | Tipo | Regras |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Front: usar `uuid` (`v5`, `v4`). Back: `uuid.uuid5`, `uuid.uuid4`. Teste em `sha
 | `exercise_order` | Integer | posição do exercício no treino (0, 1, 2…) |
 | `set_number` | Integer | 1, 2, 3… dentro do exercício |
 | `reps` | Integer | CHECK 1..999 |
-| `weight_kg` | Numeric(6,2) | CHECK 0..999.99 |
+| `weight_kg` | `WeightKg` (inteiro em centésimos de kg) | `Decimal` de 2 casas no ORM; CHECK físico 0..99999 (= 0..999,99 kg) |
 | `created_at`, `updated_at`, `server_updated_at` | DateTime(tz) | |
 | `deleted_at` | DateTime(tz) | nulo |
 
@@ -84,7 +84,13 @@ Front: usar `uuid` (`v5`, `v4`). Back: `uuid.uuid5`, `uuid.uuid4`. Teste em `sha
 - `workouts (user_id, date)` — histórico (já coberto pelo único)
 - `(user_id, server_updated_at)` em `exercises`, `workouts`, `sets` — pull do sync
 
-> Observação: o libSQL é SQLite; `Numeric` é guardado como REAL/TEXT. Converter para `Decimal` na camada de schema e arredondar a 2 casas.
+> **Representação física no libSQL (ADR-10).** O libSQL é SQLite: não guarda fuso nem decimal exato.
+>
+> - **Datas e horas** (`DateTime(tz)` nas tabelas acima) usam o tipo `UTCDateTime`: texto UTC de largura fixa `YYYY-MM-DDTHH:MM:SS.ffffffZ` (`String(27)`). A ordem do texto é a ordem cronológica, o que o cursor do sync (`server_updated_at > cursor`) exige. Só aceita datetime com fuso e devolve aware em UTC.
+> - **`weight_kg`** usa o tipo `WeightKg`: inteiro em centésimos de kg (50,25 kg → `5025`), exposto como `Decimal` de 2 casas (`ROUND_HALF_UP`; `float` é recusado). Mantém exatos o `ORDER BY weight_kg DESC` do RP e o índice. Em SQL cru, lembre que o valor está em centésimos.
+> - **Foreign keys:** `PRAGMA foreign_keys=ON` em toda conexão (listener em `db.py` e no `env.py` do Alembic). O `libsql-server` já vem com FK ligada; a cascata foi testada nos dois.
+> - **Erros de constraint:** o driver `libsql-experimental` levanta `ValueError` (ex.: `CHECK constraint failed: ck_sets_reps_range`), não `sqlalchemy.exc.IntegrityError`. Valide antes de gravar (sync) e não confie em `except IntegrityError`.
+> - **Migrations** usam só tipos genéricos (`String(27)`, `Integer`), sem importar código do app, para o histórico não depender dele.
 
 ## Consultas calculadas
 

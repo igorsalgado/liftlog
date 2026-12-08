@@ -40,16 +40,16 @@ up: ## Stack em background
 	docker compose up --build --renew-anon-volumes -d --wait
 
 down: ## Para a stack
-	docker compose down
+	docker compose --profile test down
 
 logs: ## Logs
 	docker compose logs -f
 
 test: test-api test-web ## pytest + vitest
 
-test-api: ## pytest (integracao contra o db do compose)
-	docker compose up -d --wait api
-	docker compose run --rm -T -e TEST_LIBSQL_URL=http://db:8080 api python -m pytest backend
+test-api: ## pytest (integracao contra o db-test efemero)
+	docker compose up -d --wait api db-test
+	docker compose run --rm -T -e TEST_LIBSQL_URL=http://db-test:8080 api python -m pytest backend
 
 test-web: ## vitest
 	docker compose run --rm -T --no-deps web npm test

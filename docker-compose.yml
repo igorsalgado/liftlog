@@ -6,6 +6,13 @@ services:
     volumes:
       - ./.data/libsql:/var/lib/sqld
 
+  # Ephemeral libSQL for integration tests (make test-api); never touches the dev data.
+  db-test:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.32
+    profiles: [test]
+    tmpfs:
+      - /var/lib/sqld
+
   api:
     build:
       context: .
