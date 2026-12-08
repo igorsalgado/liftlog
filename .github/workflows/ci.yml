@@ -85,7 +85,7 @@ jobs:
         with:
           python-version-file: .python-version
       # vercel build packages the Python function with uv (Vercel CLI 66+).
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         if: steps.secrets.outputs.enabled == 'true'
       - name: Pull Vercel preview settings
         if: steps.secrets.outputs.enabled == 'true'
