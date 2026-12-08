@@ -1,35 +1,62 @@
-// Single entry point for transient success/error/info messages (top banner, safe-area aware).
-import { showNotify } from 'vant'
-import 'vant/es/notify/style'
+// Single entry point for transient messages (success / error / info), optionally with one
+// action (e.g. "Desfazer"). One message at a time: a new one replaces the current one.
+// Rendered by `components/FlashMessage.vue`, mounted once in App.vue.
+import { readonly, shallowRef } from 'vue'
 
-type Kind = 'success' | 'error' | 'info'
+export type FlashKind = 'success' | 'error' | 'info'
 
-const STYLE: Record<Kind, { type: 'success' | 'danger' | 'primary'; color: string; background: string }> = {
-  success: { type: 'success', color: 'var(--on-accent)', background: 'var(--accent)' },
-  error: { type: 'danger', color: '#fff', background: 'var(--danger)' },
-  info: { type: 'primary', color: 'var(--text)', background: 'var(--surface-2)' },
+export interface FlashAction {
+  label: string
+  run: () => void | Promise<void>
 }
 
-function show(kind: Kind, message: string): void {
-  const { type, color, background } = STYLE[kind]
-  showNotify({
-    type,
-    message,
-    color,
-    background,
-    position: 'top',
-    duration: kind === 'error' ? 4000 : 2500,
-    className: 'flash',
-    teleport: 'body',
-  })
+export interface FlashOptions {
+  action?: FlashAction
+  /** Overrides the default duration (ms). */
+  durationMs?: number
+}
+
+export interface FlashState {
+  id: number
+  kind: FlashKind
+  message: string
+  action?: FlashAction
+}
+
+export const FLASH_MS = { plain: 2500, action: 5000, error: 6000 } as const
+
+const current = shallowRef<FlashState | null>(null)
+let counter = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+
+export function dismissFlash(): void {
+  clearTimeout(timer)
+  current.value = null
+}
+
+function show(kind: FlashKind, message: string, options: FlashOptions = {}): void {
+  clearTimeout(timer)
+  const { action } = options
+  current.value = { id: ++counter, kind, message, ...(action ? { action } : {}) }
+  const duration =
+    options.durationMs ??
+    (kind === 'error' ? FLASH_MS.error : action ? FLASH_MS.action : FLASH_MS.plain)
+  timer = setTimeout(dismissFlash, duration)
+}
+
+/** Runs the action of the visible message once, closing the message first. */
+export async function runFlashAction(): Promise<void> {
+  const action = current.value?.action
+  dismissFlash()
+  await action?.run()
 }
 
 export const flash = {
-  success: (message: string) => show('success', message),
-  error: (message: string) => show('error', message),
-  info: (message: string) => show('info', message),
+  success: (message: string, options?: FlashOptions) => show('success', message, options),
+  error: (message: string, options?: FlashOptions) => show('error', message, options),
+  info: (message: string, options?: FlashOptions) => show('info', message, options),
 }
 
 export function useFlash() {
-  return flash
+  return { ...flash, current: readonly(current), dismiss: dismissFlash, runAction: runFlashAction }
 }
