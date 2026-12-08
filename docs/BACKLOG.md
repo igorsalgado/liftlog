@@ -26,6 +26,7 @@ Serviços `db` (imagem `ghcr.io/tursodatabase/libsql-server`, o mesmo servidor d
 ✔ `make dev` sobe tudo; `make test` e `make lint` rodam.
 
 **B-06 CI**
+> Pela ADR-09, o CI chama os alvos `make` (Docker Compose no runner); o libSQL do job é o serviço `db` do compose.
 `.github/workflows/ci.yml`: Python (ruff, pytest com libSQL local (serviço `libsql-server` no job), `alembic upgrade head` em banco limpo) e Node (eslint, vue-tsc, vitest, build).
 ✔ PR de teste mostra os jobs verdes.
 

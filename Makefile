@@ -2,17 +2,23 @@
 # work with cmd.exe and sh; no argument starts with "/" (Git Bash path mangling).
 
 .DEFAULT_GOAL := help
-.PHONY: help setup dev up down logs test lint fmt migrate migration check-m build
+.PHONY: help setup setup-api setup-web dev up down logs test test-api test-web lint lint-api lint-web fmt migrate migration check-m build
 
 help: ## Lista os alvos
 	@echo Alvos disponiveis:
 	@echo   setup      Constroi as imagens
+	@echo   setup-api  Constroi so a imagem da api
+	@echo   setup-web  Constroi so a imagem do web
 	@echo   dev        Sobe db, api e web em foreground
 	@echo   up         Sobe tudo em background e espera ficar saudavel
 	@echo   down       Para e remove os containers
 	@echo   logs       Segue os logs dos servicos
 	@echo   test       Roda pytest e vitest
+	@echo   test-api   Roda so o pytest
+	@echo   test-web   Roda so o vitest
 	@echo   lint       Roda ruff, eslint e vue-tsc
+	@echo   lint-api   Roda so ruff
+	@echo   lint-web   Roda so eslint e vue-tsc
 	@echo   fmt        Formata o codigo com ruff e eslint
 	@echo   migrate    alembic upgrade head no DATABASE_URL do compose
 	@echo   migration  Gera migration: make migration m=mensagem
@@ -20,6 +26,12 @@ help: ## Lista os alvos
 
 setup: ## Build das imagens
 	docker compose build
+
+setup-api: ## Build da imagem api
+	docker compose build api
+
+setup-web: ## Build da imagem web
+	docker compose build web
 
 dev: ## Stack em foreground
 	docker compose up --build --renew-anon-volumes
@@ -33,14 +45,22 @@ down: ## Para a stack
 logs: ## Logs
 	docker compose logs -f
 
-test: ## pytest + vitest
+test: test-api test-web ## pytest + vitest
+
+test-api: ## pytest (integracao contra o db do compose)
 	docker compose up -d --wait api
 	docker compose run --rm -T -e TEST_LIBSQL_URL=http://db:8080 api python -m pytest backend
+
+test-web: ## vitest
 	docker compose run --rm -T --no-deps web npm test
 
-lint: ## ruff + eslint + vue-tsc
+lint: lint-api lint-web ## ruff + eslint + vue-tsc
+
+lint-api: ## ruff
 	docker compose run --rm -T --no-deps api ruff check .
 	docker compose run --rm -T --no-deps api ruff format --check .
+
+lint-web: ## eslint + vue-tsc
 	docker compose run --rm -T --no-deps web npm run lint
 	docker compose run --rm -T --no-deps web npm run type-check
 

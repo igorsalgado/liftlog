@@ -1,5 +1,7 @@
 # Treino
 
+[![ci](https://github.com/igorsalgado/liftlog/actions/workflows/ci.yml/badge.svg)](https://github.com/igorsalgado/liftlog/actions/workflows/ci.yml)
+
 PWA mobile-first para registrar treinos de academia em poucos toques, consultar histórico e recordes pessoais e exportar o treino em Markdown para analisar no Claude. Funciona offline. Login só com Google.
 
 > Nome provisório. Para trocar, mude `APP_NAME` em `web/src/config.ts` e `app_name` em `backend/app/config.py`.
