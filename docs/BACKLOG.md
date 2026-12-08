@@ -106,3 +106,36 @@ Playwright em viewport de celular: login dev → registrar → modo offline → 
 **B-25 Smoke de produção**
 Checklist de `DEPLOY.md` §6 executado e registrado no PR.
 ✔ Todos os critérios de aceite do `CONTRACT.md` §14 marcados.
+
+## M6 — Plano antecipado do treino
+
+Contrato completo (stories, actions, estados e critérios): `docs/specs/treino-plano-antecipado.md`. Decisão: ADR-12. Ordem: B-29 → B-26 → (B-27 ‖ B-28) → B-30 → B-31 → B-32 → (B-33 ‖ B-34).
+
+**B-29 Limite de carga em 999,99 kg** (P, bug)
+`parseWeight` aceita até 4 dígitos inteiros, mas o servidor aceita até 999,99: a série é gravada no aparelho e recusada no sync.
+✔ 0, 2,5 e 999,99 aceitos; 1000, 999,999, -1 e vazio recusados.
+
+**B-26 Docs da ADR-12** (P)
+`CONTRACT.md` §3, `DATA_MODEL.md` (Dexie v2), `SYNC.md`, `EXPORT.md`, `UI_SPEC.md` §2.
+✔ Docs coerentes com a seção 3 do contrato; nenhuma mudança de API.
+
+**B-27 Dexie v2 e repositórios do plano** (M) — seção 3.3 do contrato.
+✔ Upgrade v1 → v2 preserva os dados; plano nunca vai para a outbox; 1ª série tira o exercício do plano e o desfazer devolve.
+
+**B-28 Componente de flash** (P) — seção 3.4. Parte já entra com o `useFlash` da repaginação; aqui migra o `UndoToast` (ação Desfazer).
+✔ Variantes, `role`, auto-dismiss, Desfazer; `UndoToast.vue` removido.
+
+**B-30 Planejar treino** (M) — estado vazio, barra de adição, lista unificada, título com planejados, skeleton.
+✔ US-1 e US-5; o fluxo do B-17 continua verde.
+
+**B-31 Item recolhível com registro série a série** (G) — accordion, próxima série pré-preenchida, Registrar + Desfazer, máximo de 10 séries.
+✔ US-3 e US-4; 1 toque por série seguinte.
+
+**B-32 Modo Organizar** (P) — ▲ ▼ ✕ nos planejados vazios, com Desfazer.
+✔ US-2; título acompanha a ordem.
+
+**B-33 Integração com a tab bar nova** (P) — `--tabbar-lift`, padding inferior e posição do flash em 360, 390 e 430 px.
+✔ Nada coberto pelo botão central elevado.
+
+**B-34 Regressão e E2E offline** (M) — plano não altera export, histórico, RP nem título persistido; Playwright junto do B-22.
+✔ US-6 e US-7 ponta a ponta.
