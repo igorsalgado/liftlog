@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     )
 
     env: Literal["development", "preview", "production"] = "development"
-    app_name: str = "Treino"
+    app_name: str = "LiftLog"
     database_url: str = ""
     turso_auth_token: SecretStr = SecretStr("")
     google_client_id: str = ""

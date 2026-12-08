@@ -31,7 +31,7 @@ Mapear para Vant via `ConfigProvider` (`theme="dark"` + `theme-vars`), ex.: `--v
 
 ## Navegação
 
-- `App.vue`: `<router-view>` + `van-tabbar` fixo (rotas `/`, `/historico`, `/rp`, `/exportar`) com ícones e rótulos **Treino · Histórico · RP · Exportar**. Ícones: halter, relógio com seta, troféu, download (SVG inline ou `@vant/icons` equivalentes). Aba ativa: ícone e rótulo em `--accent` e pílula `--surface-2` atrás do ícone.
+- `App.vue`: `<router-view>` + `van-tabbar` fixo (rotas `/historico`, `/rp`, `/`, `/exportar`, `/perfil`), ordem **Histórico · RP · Treino · Exportar · Perfil**. **Treino é o item central**, elevado (círculo `--accent` de 56 px acima da barra, ícone `--on-accent`). Nada do shell renderiza antes de o guard decidir (splash com o ícone sobre `--bg`). Feedback transitório via `useFlash` (verde sucesso, vermelho `--danger` erro, topo, safe-area). Aba ativa: ícone e rótulo em `--accent` e pílula `--surface-2`.
 - `/login` sem tabbar. Guarda de rota: sem sessão → `/login`; com sessão em `/login` → `/`.
 - Topo de cada tela: título (H1) e subtítulo; sem menu lateral.
 
@@ -89,3 +89,10 @@ Mapear para Vant via `ConfigProvider` (`theme="dark"` + `theme-vars`), ex.: `--v
 - Botões de ícone com `aria-label`. Campos com `<label>`. Ordem de foco natural.
 - Contraste mínimo 4.5:1 para texto. Estados de foco visíveis (`outline: 2px solid var(--accent)`).
 - Respeitar `prefers-reduced-motion`.
+
+## 6. Perfil (`/perfil`)
+
+- Cartão com avatar (foto do Google ou iniciais), nome e e-mail; cartão de sincronização (pendentes / última sincronização).
+- **Instalar app**: só aparece quando o app não está instalado (fora de `display-mode: standalone`). Com `beforeinstallprompt` (capturado em `main.ts` por `usePwaInstall`) mostra o botão "Instalar app"; no iOS Safari mostra "Toque em Compartilhar e depois em Adicionar à Tela de Início."
+- Botões **Sair** e **Apagar conta** (vermelho, com confirmação). Rodapé: links para `/privacidade` e `/termos`.
+- O ícone do app é o halter (`web/public/icon.svg`; PNGs maskable com margem de segurança).

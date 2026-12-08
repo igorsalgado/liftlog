@@ -17,7 +17,7 @@ function json(status: number, body: unknown): Response {
   })
 }
 
-async function mountApp(devLogin: () => Response) {
+async function mountApp(devLogin: () => Response, startAt = '/login?dev') {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === '/api/v1/me') return json(401, { detail: 'Não autenticado.', code: 'not_authenticated' })
     if (url === '/api/v1/auth/dev-login' && init?.method === 'POST') return devLogin()
@@ -30,7 +30,7 @@ async function mountApp(devLogin: () => Response) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const router = createAppRouter(createMemoryHistory(), { auth: true })
-  await router.push('/')
+  await router.push(startAt)
   await router.isReady()
   const wrapper = mount(App, { global: { plugins: [pinia, router] } })
   await flushPromises()
