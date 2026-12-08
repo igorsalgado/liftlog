@@ -12,7 +12,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth.deps import get_google_verifier
+from app.auth.google import GoogleIdentity
 from app.config import Settings, get_settings
+from app.core.errors import ApiError
 from app.db import create_db_engine, get_session
 from app.main import create_app
 
@@ -82,9 +85,23 @@ def make_settings() -> Callable[..., Settings]:
     return factory
 
 
+TEST_JWT_SECRET = "test-secret-" + "x" * 40
+TEST_CLIENT_ID = "test-client-id.apps.googleusercontent.com"
+CSRF_HEADERS = {"X-Requested-With": "treino"}
+
+
 @pytest.fixture
 def settings(db_url: str, make_settings: Callable[..., Settings]) -> Settings:
-    return make_settings(database_url=db_url, version="test")
+    # Explicit values keep tests independent of the container's environment variables.
+    return make_settings(
+        database_url=db_url,
+        version="test",
+        env="development",
+        jwt_secret=TEST_JWT_SECRET,
+        google_client_id=TEST_CLIENT_ID,
+        dev_login_enabled=False,
+        allowed_emails=[],
+    )
 
 
 @pytest.fixture
@@ -94,9 +111,43 @@ def engine(settings: Settings) -> Iterator[Engine]:
     engine.dispose()
 
 
+class FakeGoogle:
+    """Stands in for `verify_google_token`: maps credentials to identities, never calls Google."""
+
+    def __init__(self) -> None:
+        self._identities: dict[str, GoogleIdentity] = {}
+
+    def add(
+        self,
+        credential: str,
+        *,
+        sub: str = "sub-1",
+        email: str = "ana@example.com",
+        name: str | None = "Ana",
+        picture: str | None = "https://img.example/ana.png",
+        email_verified: bool = True,
+    ) -> str:
+        self._identities[credential] = GoogleIdentity(sub, email, name, picture, email_verified)
+        return credential
+
+    def __call__(self, credential: str) -> GoogleIdentity:
+        identity = self._identities.get(credential)
+        if identity is None or not identity.email_verified:
+            raise ApiError(401, "invalid_google_token", "Token inválido.")
+        return identity
+
+
 @pytest.fixture
-def make_client(settings: Settings) -> Callable[[Engine], TestClient]:
-    def factory(engine: Engine) -> TestClient:
+def fake_google() -> FakeGoogle:
+    return FakeGoogle()
+
+
+@pytest.fixture
+def make_client(settings: Settings, fake_google: FakeGoogle) -> Callable[..., TestClient]:
+    """Build an API client on `engine`; pass `settings` to use a variant, `csrf=False` to omit
+    the `X-Requested-With` header. Each call has its own cookie jar."""
+
+    def factory(engine: Engine, settings: Settings = settings, *, csrf: bool = False) -> TestClient:
         app = create_app(settings)
         factory_ = sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -105,14 +156,21 @@ def make_client(settings: Settings) -> Callable[[Engine], TestClient]:
                 yield session
 
         app.dependency_overrides[get_session] = override_session
-        return TestClient(app)
+        app.dependency_overrides[get_google_verifier] = lambda: fake_google
+        return TestClient(app, headers=CSRF_HEADERS if csrf else None)
 
     return factory
 
 
 @pytest.fixture
-def client(engine: Engine, make_client: Callable[[Engine], TestClient]) -> TestClient:
+def client(engine: Engine, make_client: Callable[..., TestClient]) -> TestClient:
     return make_client(engine)
+
+
+@pytest.fixture
+def api(migrated_engine: Engine, make_client: Callable[..., TestClient]) -> TestClient:
+    """Client on a migrated database, sending the CSRF header by default."""
+    return make_client(migrated_engine, csrf=True)
 
 
 @pytest.fixture
