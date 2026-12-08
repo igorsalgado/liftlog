@@ -1,0 +1,71 @@
+// @vitest-environment node
+import 'fake-indexeddb/auto'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { db } from '@/db/dexie'
+import { AUTH_USER_META_KEY, useAuthStore } from '@/stores/auth'
+import { setMeta } from '@/db/repositories'
+import { installAuthGuard } from './index'
+
+const USER = { id: 'u1', email: 'a@b.c', name: 'A', picture_url: null }
+
+function mockMe(status: number, body: unknown = {}, delayMs = 0) {
+  const fetchMock = vi.fn(async () => {
+    await new Promise((r) => setTimeout(r, delayMs))
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+// Stub screens: the real ones are lazy and slow to transform under test.
+function makeRouter() {
+  const stub = { render: () => null }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: stub },
+      { path: '/login', component: stub, meta: { public: true } },
+    ],
+  })
+  installAuthGuard(router)
+  return router
+}
+
+describe('auth guard (optimistic start)', () => {
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    await Promise.all(db.tables.map((t) => t.clear()))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('renders at once from the remembered profile without waiting for /me', async () => {
+    await setMeta(AUTH_USER_META_KEY, USER)
+    const fetchMock = mockMe(200, USER, 3000)
+    const router = makeRouter()
+    await router.push('/')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('sends the user to /login when the background /me answers 401', async () => {
+    await setMeta(AUTH_USER_META_KEY, USER)
+    mockMe(401, { detail: 'x', code: 'not_authenticated' })
+    const router = makeRouter()
+    await router.push('/')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/login'), { timeout: 5000 })
+    expect(useAuthStore().isAuthenticated).toBe(false)
+  })
+
+  it('still waits for /me when nothing is remembered', async () => {
+    const fetchMock = mockMe(401, { detail: 'x', code: 'not_authenticated' })
+    const router = makeRouter()
+    await router.push('/')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.path).toBe('/login')
+  })
+})
