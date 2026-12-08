@@ -6,8 +6,10 @@ import 'vant/es/tabbar-item/style'
 import { useRoute } from 'vue-router'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
 import UpdatePrompt from '@/components/UpdatePrompt.vue'
+import { useSessionSync } from '@/composables/useSessionSync'
 
 const route = useRoute()
+useSessionSync()
 
 const tabs: { to: string; label: string; icon: TabIconName }[] = [
   { to: '/', label: 'Treino', icon: 'dumbbell' },
