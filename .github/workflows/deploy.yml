@@ -66,6 +66,9 @@ jobs:
         if: steps.secrets.outputs.enabled == 'true'
         with:
           python-version-file: .python-version
+      # vercel build packages the Python function with uv (Vercel CLI 66+).
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: steps.secrets.outputs.enabled == 'true'
       - name: Pull Vercel production settings
         if: steps.secrets.outputs.enabled == 'true'
         run: npx --yes "$VERCEL_CLI" pull --yes --environment=production --token="$VERCEL_TOKEN"
