@@ -1,13 +1,21 @@
 """Application settings loaded from environment variables and the repo-root `.env`."""
 
+import logging
+import secrets
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+logger = logging.getLogger(__name__)
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# Value shipped in `.env.example`; never acceptable in production.
+JWT_SECRET_PLACEHOLDER = "troque-por-openssl-rand-hex-32"
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -38,6 +46,39 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _check_auth_settings(self) -> Self:
+        """Fail fast on unsafe deployed auth config; relax only in development.
+
+        Preview and production run as serverless functions: an ephemeral secret would
+        differ per instance and break sessions, so both require a real JWT_SECRET.
+        Dev login stays allowed in preview (CONTRACT §8.7), never in production.
+        """
+        secret = self.jwt_secret.strip()
+        if self.env in ("preview", "production"):
+            problems: list[str] = []
+            if not secret:
+                problems.append(f"JWT_SECRET must be set when ENV={self.env}")
+            elif secret == JWT_SECRET_PLACEHOLDER:
+                problems.append("JWT_SECRET is still the .env.example placeholder")
+            elif len(secret) < MIN_JWT_SECRET_LENGTH:
+                problems.append(f"JWT_SECRET must have at least {MIN_JWT_SECRET_LENGTH} characters")
+            if self.env == "production":
+                if self.dev_login_enabled:
+                    problems.append("DEV_LOGIN_ENABLED must be false when ENV=production")
+                if not self.google_client_id.strip():
+                    problems.append("GOOGLE_CLIENT_ID must be set when ENV=production")
+            if problems:
+                raise ValueError(f"Invalid {self.env} configuration: " + "; ".join(problems))
+        elif not secret:
+            # Development convenience: an ephemeral secret generated at startup. Sessions
+            # do not survive a restart (and differ per process), which is fine locally.
+            logger.warning(
+                "JWT_SECRET is empty: using an ephemeral secret; sessions end on every restart"
+            )
+            self.jwt_secret = secrets.token_urlsafe(48)
+        return self
 
 
 @lru_cache

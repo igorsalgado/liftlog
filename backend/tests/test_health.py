@@ -59,7 +59,11 @@ def test_docs_enabled_outside_production(make_settings: Callable[..., Settings])
 
 
 def test_docs_disabled_in_production(make_settings: Callable[..., Settings]) -> None:
-    client = TestClient(create_app(make_settings(env="production")))
+    client = TestClient(
+        create_app(
+            make_settings(env="production", jwt_secret="p" * 40, google_client_id="client-id")
+        )
+    )
     assert client.get("/api/v1/docs").status_code == 404
     assert client.get("/api/v1/openapi.json").status_code == 404
     assert client.get("/api/v1/redoc").status_code == 404

@@ -4,8 +4,8 @@ Formato JSON, snake_case. Datas `YYYY-MM-DD`; timestamps UTC ISO 8601 com miliss
 
 ## Convenções
 
-- **Sessão:** cookie `session` (JWT HS256, 30 dias, `HttpOnly`, `Secure` em produção, `SameSite=Lax`, `Path=/api`).
-- **Escrita:** rotas `POST`, `PUT`, `DELETE` exigem o header `X-Requested-With: treino`. Sem ele → `403 csrf_header_missing`.
+- **Sessão:** cookie `session` (JWT HS256, `Max-Age` = `SESSION_DAYS`, padrão 30 dias, `HttpOnly`, `Secure` fora de `development`, `SameSite=Lax`, `Path=/api`). `JWT_SECRET` real é obrigatório em `preview` e `production` (o app não sobe sem ele); em `development`, vazio gera um segredo efêmero com aviso no log.
+- **Escrita:** rotas `POST`, `PUT`, `PATCH`, `DELETE` exigem o header `X-Requested-With: treino` (inclusive `/auth/*`). Sem ele, ou com outro valor → `403 csrf_header_missing`. A checagem roda antes da validação do corpo.
 - **Erros:** `{"detail": "mensagem em pt-BR", "code": "snake_case"}`.
 
 | Status | `code` exemplos |
@@ -13,11 +13,13 @@ Formato JSON, snake_case. Datas `YYYY-MM-DD`; timestamps UTC ISO 8601 com miliss
 | 400 | `validation_error`, `invalid_period` |
 | 401 | `not_authenticated`, `session_expired`, `invalid_google_token` |
 | 403 | `email_not_allowed`, `csrf_header_missing` |
-| 404 | `not_found` (inclusive recurso de outro usuário) |
+| 404 | `not_found` (inclusive recurso de outro usuário e rota inexistente) |
+| 405 | `method_not_allowed` |
 | 409 | `conflict` |
 | 429 | `rate_limited` (60 req/min por usuário nas rotas de escrita) |
+| 503 | `google_not_configured` (`GOOGLE_CLIENT_ID` vazio: recusa o login em vez de pular a checagem de audiência) |
 
-- **Validação Pydantic:** `422` do FastAPI é convertido para `400 validation_error` com a lista de campos em `errors`.
+- **Validação Pydantic:** `422` do FastAPI é convertido para `400 validation_error` com `errors: [{"field": "credential", "code": "<tipo do pydantic>"}]`. O valor enviado nunca é ecoado.
 
 ## Schemas base
 
@@ -53,9 +55,9 @@ Erros: `401 invalid_google_token`, `403 email_not_allowed`.
 
 ### `POST /auth/dev-login` (só com `DEV_LOGIN_ENABLED=true`)
 
-Entrada: `{ "email": "dev@example.com" }`. Cria sessão sem Google. A rota **não é registrada** quando a flag é falsa. Proibido em produção (o app falha ao subir se `ENV=production` e a flag for verdadeira).
+Entrada: `{ "email": "dev@example.com" }`. Cria sessão sem Google: e-mail normalizado (trim e minúsculas), `google_sub = "dev:<email>"`, `name` = parte local do e-mail; `ALLOWED_EMAILS` vale igual ao Google. A rota **não é registrada** quando a flag é falsa (`404`). Permitida em `preview` (CONTRACT §8.7); proibida em produção (o app falha ao subir se `ENV=production` e a flag for verdadeira).
 
-### `POST /auth/logout` → `204`, apaga o cookie.
+### `POST /auth/logout` → `204`, apaga o cookie. Funciona sem sessão; exige o header de CSRF como qualquer `POST`.
 
 ### `GET /me` → `{ "id", "email", "name", "picture_url" }`
 
