@@ -5,6 +5,9 @@ describe('pwaOptions', () => {
   it('never caches /api', () => {
     const workbox = pwaOptions('Treino').workbox!
     expect(workbox.navigateFallbackDenylist?.some((re) => re.test('/api/v1/sync'))).toBe(true)
+    for (const page of ['/privacidade', '/termos']) {
+      expect(workbox.navigateFallbackDenylist?.some((re) => re.test(page))).toBe(true)
+    }
 
     const url = new URL('https://app.test/api/v1/workouts')
     for (const rule of workbox.runtimeCaching ?? []) {
