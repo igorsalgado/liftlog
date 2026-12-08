@@ -47,6 +47,8 @@ services:
     volumes:
       - ./web:/app
       - /app/node_modules
+      # Cross-stack fixtures (rule 4): web/src/../../shared resolves to /shared here too.
+      - ./shared:/shared:ro
     environment:
       API_PROXY_TARGET: http://api:8000
       CHOKIDAR_USEPOLLING: "true"
