@@ -5,6 +5,7 @@ import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import FlashMessage from '@/components/FlashMessage.vue'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
 import UpdatePrompt from '@/components/UpdatePrompt.vue'
 import { useSessionSync } from '@/composables/useSessionSync'
@@ -64,6 +65,7 @@ const themeVars = {
         </van-tabbar-item>
       </van-tabbar>
     </template>
+    <FlashMessage />
     <UpdatePrompt />
   </van-config-provider>
 </template>
@@ -96,7 +98,7 @@ const themeVars = {
   justify-content: center;
   min-height: 100vh;
   min-height: 100dvh;
-  margin-bottom: calc(-1 * (var(--tabbar-height) + env(safe-area-inset-bottom)));
+  margin-bottom: calc(-1 * (var(--tabbar-height) + var(--tabbar-lift, 0px) + env(safe-area-inset-bottom)));
   background: var(--bg);
 }
 
