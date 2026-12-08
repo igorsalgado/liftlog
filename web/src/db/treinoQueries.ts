@@ -68,3 +68,17 @@ export async function lastSets(exerciseId: string, before: LocalDate): Promise<S
 export function pendingCount(): Promise<number> {
   return db.outbox.count()
 }
+
+/**
+ * Set 1 of the most recent workout before `before` that has this exercise, with that
+ * workout's date (D6: pre-fill for the first set of an exercise). `null` if never done.
+ */
+export async function lastFirstSet(
+  exerciseId: string,
+  before: LocalDate,
+): Promise<{ reps: number; weightKg: number; date: LocalDate } | null> {
+  const first = (await lastSets(exerciseId, before))[0]
+  if (!first) return null
+  const workout = await db.workouts.get(first.workoutId)
+  return workout ? { reps: first.reps, weightKg: first.weightKg, date: workout.date } : null
+}

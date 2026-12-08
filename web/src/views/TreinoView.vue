@@ -5,7 +5,7 @@ import ExerciseCard, { type CardDraft, type CardResult } from '@/components/trei
 import ExerciseItem from '@/components/treino/ExerciseItem.vue'
 import PlannerBar from '@/components/treino/PlannerBar.vue'
 import SyncChip from '@/components/treino/SyncChip.vue'
-import { buildEntries, planErrorMessage } from '@/components/treino/planEntries'
+import { buildEntries, planErrorMessage, type DayEntry } from '@/components/treino/planEntries'
 import { useFlash } from '@/composables/useFlash'
 import { localToday, todayLabel, weightText } from '@/components/treino/format'
 import {
@@ -14,7 +14,16 @@ import {
   saveExercise,
   type SaveExerciseInput,
 } from '@/db/repositories'
-import { listPlan, nextOrder, PlanError, planExercise, purgeStalePlan, removePlanned } from '@/db/plan'
+import {
+  listPlan,
+  nextOrder,
+  PlanError,
+  planExercise,
+  purgeStalePlan,
+  registerSet,
+  removePlanned,
+  undoRegisterSet,
+} from '@/db/plan'
 import { currentUserId, listExercises, pendingCount } from '@/db/treinoQueries'
 import type { DayExercise, DayView, ExerciseRecord, PlanRecord } from '@/db/types'
 import type { Category } from '@/domain/categories'
@@ -39,6 +48,8 @@ const userId = ref<string | null>(null)
 const day = ref<DayView | null>(null)
 const planned = ref<PlanRecord[]>([])
 const plannerOpen = ref(false)
+const expandedKey = ref<string | null>(null)
+const autofocusKey = ref<string | null>(null)
 const exercises = ref<ExerciseRecord[]>([])
 const card = ref<OpenCard | null>(null)
 const preview = ref<{ name: string; category: Category } | null>(null)
@@ -85,6 +96,7 @@ async function load() {
 
 async function openNew() {
   plannerOpen.value = false
+  expandedKey.value = null
   preview.value = null
   const order = currentWorkoutId.value
     ? await nextOrder(currentWorkoutId.value, today)
@@ -109,7 +121,49 @@ function openPlanner() {
 
 function closePlanner() {
   plannerOpen.value = false
-  if (entries.value.length === 0) void openNew()
+  if (entries.value.length === 0) {
+    void openNew()
+    return
+  }
+  // US-1: the first planned item opens, ready for its first set.
+  const first = entries.value.find((e) => e.kind === 'planned') ?? entries.value[0]
+  expandedKey.value = first.key
+  autofocusKey.value = first.key
+}
+
+function toggle(key: string) {
+  autofocusKey.value = null
+  expandedKey.value = expandedKey.value === key ? null : key
+}
+
+async function onRegister(entry: DayEntry, reps: number, weightKg: number): Promise<boolean> {
+  if (!userId.value) return false
+  try {
+    const result = await registerSet({
+      userId: userId.value,
+      date: today,
+      item: { exerciseOrder: entry.exerciseOrder, name: entry.name, category: entry.category },
+      reps,
+      weightKg,
+    })
+    await load()
+    flash.success(`Série ${result.setNumber} registrada.`, {
+      action: {
+        label: 'Desfazer',
+        run: async () => {
+          await undoRegisterSet({ setId: result.setId, restorePlan: result.restorePlan })
+          await load()
+        },
+      },
+    })
+    return true
+  } catch (error) {
+    if (error instanceof PlanError) {
+      flash.error(planErrorMessage(error, entry.name))
+      return false
+    }
+    throw error
+  }
 }
 
 async function addPlanned(input: { name: string; category: Category }): Promise<boolean> {
@@ -131,6 +185,7 @@ async function addPlanned(input: { name: string; category: Category }): Promise<
 
 function openEdit(item: DayExercise) {
   preview.value = null
+  expandedKey.value = null
   card.value = {
     key: ++cardKey,
     exerciseOrder: item.exerciseOrder,
@@ -221,7 +276,7 @@ async function onRemove() {
   showUndo('Exercício removido', () => saveExercise(restore))
 }
 
-// Keep the screen on while a card is open (when the browser supports it).
+// Keep the screen on while a card is open or an item is expanded (when the browser supports it).
 let wakeLock: WakeLockSentinel | null = null
 async function syncWakeLock(wanted: boolean) {
   try {
@@ -236,11 +291,9 @@ async function syncWakeLock(wanted: boolean) {
     wakeLock = null
   }
 }
-watch(
-  () => card.value !== null,
-  (open) => void syncWakeLock(open),
-)
-const onVisibility = () => void syncWakeLock(card.value !== null)
+const keepAwake = computed(() => card.value !== null || expandedKey.value !== null)
+watch(keepAwake, (wanted) => void syncWakeLock(wanted))
+const onVisibility = () => void syncWakeLock(keepAwake.value)
 
 const setOnline = () => (online.value = true)
 const setOffline = () => (online.value = false)
@@ -262,6 +315,8 @@ onMounted(async () => {
   }
   loading.value = false
   if (entries.value.length === 0) await openNew()
+  // D5: nothing starts expanded, except a day with exactly one item.
+  else if (entries.value.length === 1) expandedKey.value = entries.value[0].key
 })
 
 onBeforeUnmount(() => {
@@ -317,6 +372,13 @@ onBeforeUnmount(() => {
           <ExerciseItem
             v-else
             :entry="entry"
+            :expanded="expandedKey === entry.key"
+            :disabled="card?.previous != null"
+            :autofocus="autofocusKey === entry.key"
+            :user-id="userId ?? ''"
+            :today="today"
+            :register="(reps, weightKg) => onRegister(entry, reps, weightKg)"
+            @toggle="toggle(entry.key)"
             @edit="entry.kind === 'done' && openEdit(entry.item)"
           />
         </template>
