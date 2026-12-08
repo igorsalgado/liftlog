@@ -29,10 +29,10 @@ export function parseReps(text: string): number | null {
   return reps >= 1 ? reps : null
 }
 
-/** Kg typed by the user (`2,5` or `2.5`): ≥ 0 with up to 2 decimals, or `null`. */
+/** Kg typed by the user (`2,5` or `2.5`): 0 to 999.99 with up to 2 decimals, or `null`. */
 export function parseWeight(text: string): number | null {
   const value = text.trim().replace(',', '.')
-  if (!/^\d{1,4}(\.\d{1,2})?$/.test(value)) return null
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value)) return null
   return Number(value)
 }
 
