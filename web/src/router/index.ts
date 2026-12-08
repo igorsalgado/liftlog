@@ -25,6 +25,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/historico', name: 'historico', component: () => import('@/views/HistoricoView.vue') },
   { path: '/rp', name: 'rp', component: () => import('@/views/RpView.vue') },
   { path: '/exportar', name: 'exportar', component: () => import('@/views/ExportarView.vue') },
+  { path: '/perfil', name: 'perfil', component: () => import('@/views/PerfilView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 

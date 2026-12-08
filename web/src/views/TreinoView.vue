@@ -333,7 +333,7 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 54px;
   border: 1.5px dashed var(--border-input);
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text);
   font: inherit;
