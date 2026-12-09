@@ -3,7 +3,10 @@
 // deterministic UUIDv5 ids are computed only when the first set is registered.
 import { exerciseId as makeExerciseId, newSetId, workoutId as makeWorkoutId } from '@/domain/ids'
 import { normalize } from '@/domain/normalize'
+import { classifyNewSet } from '@/domain/recordEvents'
 import { db } from './dexie'
+import { exerciseEventFacts } from './recordEventsQueries'
+import type { NewRecordInfo } from './saveWithRecords'
 import type { Category, LocalDate, OutboxEntry, PlanRecord, SetRecord, Timestamp } from './types'
 
 export const MAX_DAY_EXERCISES = 20
@@ -167,6 +170,8 @@ export interface RegisterSetResult {
   setNumber: number
   /** Present when this was the first set of a planned exercise; pass it to `undoRegisterSet`. */
   restorePlan?: PlanRecord
+  /** Set when this set is a "Novo RP!" (strictly heavier than every previous set). */
+  record: NewRecordInfo | null
 }
 
 /**
@@ -231,12 +236,26 @@ export async function registerSet(input: RegisterSetInput): Promise<RegisterSetR
     })
     await enqueue('sets', [setId])
 
+    const history = await exerciseEventFacts(exerciseId)
+    const fact = history.find((f) => f.id === setId)
+    const verdict = fact ? classifyNewSet(history, fact) : undefined
+    const record: NewRecordInfo | null =
+      verdict?.kind === 'new' && verdict.previous
+        ? {
+            exerciseId,
+            exerciseName: name,
+            category,
+            previousKg: verdict.previous.weightKg,
+            newKg: weightKg,
+          }
+        : null
+
     let restorePlan: PlanRecord | undefined
     if (slot.length === 0) {
       restorePlan = await db.plan.get(planId(input.date, nameNorm))
       if (restorePlan) await db.plan.delete(restorePlan.id)
     }
-    return { setId, setNumber, ...(restorePlan ? { restorePlan } : {}) }
+    return { setId, setNumber, record, ...(restorePlan ? { restorePlan } : {}) }
   })
 }
 
