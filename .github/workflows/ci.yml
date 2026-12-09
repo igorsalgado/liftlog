@@ -49,6 +49,26 @@ jobs:
       - name: Build
         run: make build
 
+  # End-to-end flows (docs/TESTING.md): own ephemeral db/api/web stack, Playwright on a 390x844 viewport.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Playwright (make e2e)
+        run: make e2e
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Preview deploy for PRs. Skipped (green) until the Vercel secrets exist (B-23)
   # and on PRs from forks, which never receive secrets. No migrations here: only
   # deploy.yml touches the Turso schema.

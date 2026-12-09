@@ -58,3 +58,91 @@ services:
     ports:
       - "5173:5173"
     command: npm run dev -- --host 0.0.0.0
+
+  # ---------------------------------------------------------------------------------------------
+  # End-to-end stack (make e2e, profile "e2e"): its own ephemeral db, api and web, so the tests
+  # never touch the dev data in .data/libsql and do not depend on the contents of .env.
+  # ---------------------------------------------------------------------------------------------
+  db-e2e:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.32
+    profiles: [e2e]
+    tmpfs:
+      - /var/lib/sqld
+
+  api-e2e:
+    profiles: [e2e]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    volumes:
+      - .:/app
+    # No env_file: everything the tests rely on is explicit here. Each test signs in through
+    # dev login as its own user; the allow-list stays empty so any e-mail can enter.
+    environment:
+      ENV: development
+      DATABASE_URL: http://db-e2e:8080
+      JWT_SECRET: e2e-only-secret-not-used-anywhere-else-0123456789
+      DEV_LOGIN_ENABLED: "true"
+      ALLOWED_EMAILS: ""
+      GOOGLE_CLIENT_ID: ""
+      RATE_LIMIT_PER_MINUTE: "600"
+    depends_on:
+      - db-e2e
+    # db-e2e has no healthcheck: retry the migration until the libSQL server answers.
+    command: sh -c "until alembic -c backend/alembic.ini upgrade head; do sleep 1; done; exec uvicorn api.index:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request, sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=2).status == 200 else 1)"
+      interval: 3s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  web-e2e:
+    profiles: [e2e]
+    build: ./web
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+      - ./shared:/shared:ro
+    environment:
+      API_PROXY_TARGET: http://api-e2e:8000
+      # Dev login only shows up without a Google client (LoginView).
+      VITE_GOOGLE_CLIENT_ID: ""
+    depends_on:
+      api-e2e:
+        condition: service_healthy
+    command: npm run dev -- --host 0.0.0.0
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://localhost:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  # Playwright runs inside web-e2e's network namespace: the page is http://localhost:5173, which
+  # Vite always accepts (it rejects unknown Host headers such as "web-e2e").
+  e2e:
+    profiles: [e2e]
+    build:
+      context: ./web
+      dockerfile: Dockerfile.e2e
+    network_mode: service:web-e2e
+    volumes:
+      - ./web:/app
+      - /app/node_modules
+    environment:
+      CI: ${CI:-}
+      E2E_BASE_URL: http://localhost:5173
+    depends_on:
+      web-e2e:
+        condition: service_healthy
+    ipc: host
+    command: npx playwright test
