@@ -7,7 +7,7 @@ import { addDays } from '@/domain/dates'
 import HistoricoView from '@/views/HistoricoView.vue'
 
 const SUPINO = { id: 'ex-supino', name: 'Supino reto', nameNorm: 'supino reto', category: 'peito' as const }
-const ROSCA = { id: 'ex-rosca', name: 'Rosca direta', nameNorm: 'rosca direta', category: 'braco' as const }
+const ROSCA = { id: 'ex-rosca', name: 'Rosca direta', nameNorm: 'rosca direta', category: 'biceps' as const }
 
 describe('Histórico (B-18): filtros e expandir a partir do Dexie', () => {
   beforeEach(async () => {
@@ -49,7 +49,7 @@ describe('Histórico (B-18): filtros e expandir a partir do Dexie', () => {
     await vi.waitFor(() => expect(wrapper.findAll('.day')).toHaveLength(1))
     let cards = wrapper.findAll('.day')
     expect(cards).toHaveLength(1)
-    expect(cards[0].find('.day__title').text()).toBe('Treino de peito e braço')
+    expect(cards[0].find('.day__title').text()).toBe('Treino de peito e bíceps')
     expect(cards[0].find('.day__subtitle').text()).toBe('Seg, 07 dez · 2 exercícios · 3 séries')
 
     // Expandir: um item por exercício com a linha de séries.

@@ -77,7 +77,7 @@ export function personalRecords(facts: Iterable<SetFact>): Map<string, SetFact> 
 }
 
 /**
- * Always the 5 categories in the fixed order; items by weight desc, reps desc, name.
+ * All categories in the fixed order; items by weight desc, reps desc, name.
  * The category is the exercise's current one. Facts of unknown exercises are ignored.
  */
 export function recordsByCategory(

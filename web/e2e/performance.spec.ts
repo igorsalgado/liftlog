@@ -25,8 +25,8 @@ test('ranks categories by progress and the period chips change the ranking', asy
     {
       daysAgo: 45,
       exercises: [
-        { name: 'Agachamento livre', category: 'pernas', sets: [[5, 100]] },
-        { name: 'Leg press', category: 'pernas', sets: [[10, 200]] },
+        { name: 'Agachamento livre', category: 'quadriceps', sets: [[5, 100]] },
+        { name: 'Leg press', category: 'quadriceps', sets: [[10, 200]] },
         { name: 'Supino reto', category: 'peito', sets: [[10, 60]] },
         { name: 'Crucifixo', category: 'peito', sets: [[12, 14]] },
       ],
@@ -34,8 +34,8 @@ test('ranks categories by progress and the period chips change the ranking', asy
     {
       daysAgo: 10,
       exercises: [
-        { name: 'Agachamento livre', category: 'pernas', sets: [[5, 105]] },
-        { name: 'Leg press', category: 'pernas', sets: [[12, 200]] },
+        { name: 'Agachamento livre', category: 'quadriceps', sets: [[5, 105]] },
+        { name: 'Leg press', category: 'quadriceps', sets: [[12, 200]] },
         { name: 'Supino reto', category: 'peito', sets: [[10, 62]] },
         { name: 'Crucifixo', category: 'peito', sets: [[12, 14]] },
       ],
@@ -54,12 +54,12 @@ test('ranks categories by progress and the period chips change the ranking', asy
   await expect(page.getByText('Progressão de força por categoria')).toBeVisible()
   await expect(page.getByRole('radio', { name: '90 dias' })).toBeChecked()
 
-  // Default 90 days: Pernas +4,9% above Peito +2,6%; the rest has no data, at the end.
-  await expect(ranking(page)).toHaveCount(5)
-  await expect(ranking(page).nth(0)).toContainText('1º Pernas: +4,9%, 2 exercícios')
+  // Default 90 days: Quadríceps +4,9% above Peito +2,6%; the rest has no data, at the end.
+  await expect(ranking(page)).toHaveCount(9)
+  await expect(ranking(page).nth(0)).toContainText('1º Quadríceps: +4,9%, 2 exercícios')
   await expect(ranking(page).nth(1)).toContainText('2º Peito: +2,6%, 2 exercícios')
   await expect(ranking(page).nth(2)).toContainText('sem dados no período')
-  await expect(ranking(page).nth(4)).toContainText('sem dados no período')
+  await expect(ranking(page).last()).toContainText('sem dados no período')
 
   // Help and table are disclosure widgets.
   const help = page.getByRole('button', { name: 'Como é calculado' })
@@ -69,7 +69,7 @@ test('ranks categories by progress and the period chips change the ranking', asy
   await expect(page.getByText('comparamos sua melhor força estimada (1RM)')).toBeVisible()
   await page.getByRole('button', { name: 'Ver em tabela' }).click()
   const table = page.getByRole('table', { name: 'Progressão por categoria em 90 dias' })
-  await expect(table.getByRole('row', { name: /Pernas/ })).toContainText('+4,9%')
+  await expect(table.getByRole('row', { name: /Quadríceps/ })).toContainText('+4,9%')
   await expect(table.getByRole('row', { name: /Peito/ })).toContainText('+2,6%')
 
   // 30 days: each exercise has a single session in the window, so there is nothing to compare.
@@ -82,12 +82,12 @@ test('ranks categories by progress and the period chips change the ranking', asy
   await page.getByRole('button', { name: 'Ver tudo' }).click()
   await expect(page.getByRole('radio', { name: 'Tudo' })).toBeChecked()
   await expect(ranking(page).nth(0)).toContainText('1º Ombro: +18,2%, 1 exercício')
-  await expect(ranking(page).nth(1)).toContainText('2º Pernas: +4,9%')
+  await expect(ranking(page).nth(1)).toContainText('2º Quadríceps: +4,9%')
   await expect(ranking(page).nth(2)).toContainText('3º Peito: +2,6%')
 
   // Back to 90 days: Ombro drops out again.
   await page.getByRole('radio', { name: '90 dias' }).click()
-  await expect(ranking(page).nth(0)).toContainText('1º Pernas')
+  await expect(ranking(page).nth(0)).toContainText('1º Quadríceps')
 })
 
 test('Desempenho follows a new set and an edit in the history', async ({ page, context }) => {

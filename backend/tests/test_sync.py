@@ -16,6 +16,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 from sync_rows import DAY, T0, exercise_row, iso, payload, routine, set_row, workout_row
 
+from app.core.categories import CATEGORIES
 from app.core.ids import exercise_id, workout_id
 from app.models import Exercise, User, Workout, WorkoutSet
 from app.schemas.sync import SetRow
@@ -346,6 +347,17 @@ def test_invalid_set_is_rejected_per_row_and_valid_rows_still_apply(
     assert len(table(migrated_engine, Exercise)) == 1
 
 
+def test_sync_accepts_every_exercise_category(device: Device, migrated_engine: Engine) -> None:
+    exercises = [
+        exercise_row(device.user_id, name=f"Exercicio {category}", category=category)
+        for category in CATEGORIES
+    ]
+    response = device.sync(exercises=exercises)
+
+    assert response["rejected"] == []
+    assert {row.category for row in table(migrated_engine, Exercise)} == set(CATEGORIES)
+
+
 def test_invalid_exercises_and_workouts_are_rejected_per_row(
     device: Device, migrated_engine: Engine
 ) -> None:
@@ -354,6 +366,9 @@ def test_invalid_exercises_and_workouts_are_rejected_per_row(
     good_workout = workout_row(uid, date="2026-12-06")
     bad_exercises = [
         exercise_row(uid, category="cardio"),
+        exercise_row(uid, name="Rosca antiga", category="braco"),
+        exercise_row(uid, name="Agachamento antigo", category="pernas"),
+        exercise_row(uid, name="Prancha", category="core"),
         exercise_row(uid, name=""),
         exercise_row(uid, name="   "),
         exercise_row(uid, name="x" * 81),

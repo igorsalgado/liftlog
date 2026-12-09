@@ -17,7 +17,7 @@ const TODAY = localToday()
 const YESTERDAY = addDays(TODAY, -1)
 const FEW_DAYS_AGO = addDays(TODAY, -5)
 
-type Seed = { name: string; category: 'peito' | 'braco'; date: string; weights: number[] }
+type Seed = { name: string; category: 'peito' | 'biceps'; date: string; weights: number[] }
 
 async function seed(entries: Seed[], planned: string[] = []) {
   await setMeta(USER_ID_META_KEY, USER)

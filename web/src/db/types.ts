@@ -2,8 +2,9 @@
 // `@/api/types` and the conversion in `@/api/mappers`.
 // Shared with the domain layer (B-13): import these types instead of redefining them.
 
-export const CATEGORIES = ['braco', 'ombro', 'costas', 'pernas', 'peito'] as const
-export type Category = (typeof CATEGORIES)[number]
+import type { Category } from '../domain/categories'
+
+export type { Category } from '../domain/categories'
 
 /** UTC ISO 8601 timestamp with milliseconds, e.g. `2026-12-07T21:15:03.120Z`. */
 export type Timestamp = string

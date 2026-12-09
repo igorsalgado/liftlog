@@ -6,7 +6,7 @@ import { localToday } from '@/components/historico/format'
 import PerformanceBar from '@/components/rp/PerformanceBar.vue'
 import { db } from '@/db/dexie'
 import { loadPerformanceInput } from '@/db/performanceQueries'
-import { categoryTitle } from '@/domain/categories'
+import { CATEGORIES, categoryTitle } from '@/domain/categories'
 import {
   type CategoryPerformance,
   type PerformancePeriod,
@@ -125,7 +125,7 @@ function contribution(row: CategoryPerformance): string {
     <p v-if="failed" class="perf__note" role="alert">Não foi possível calcular o desempenho.</p>
 
     <div v-else-if="rows === null" class="perf__skeleton" aria-busy="true" aria-label="Carregando desempenho">
-      <div v-for="n in 5" :key="n" class="perf__skeleton-row" />
+      <div v-for="category in CATEGORIES" :key="category" class="perf__skeleton-row" />
     </div>
 
     <p v-else-if="!hasAnySet" class="perf__note">Registre treinos para ver seu desempenho.</p>

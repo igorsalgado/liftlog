@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { readFixtureJson } from '@/testing/sharedFixtures'
-import type { Category } from './categories'
+import { CATEGORIES, type Category } from './categories'
 import {
   GAIN_LIMIT,
   categoryProgress,
@@ -61,10 +61,10 @@ describe('category progress (shared fixture category_progress.json)', () => {
     })
   }
 
-  it('reproduces the owner example: Pernas +4,9% above Peito +2,6% (M5.3)', () => {
+  it('reproduces the owner example: Quadríceps +4,9% above Peito +2,6% (M5.3)', () => {
     const owner = fixture.cases.find((c) => c.name === 'owner_example')
     const shown = owner?.expected.slice(0, 2).map((r) => `${r.category} ${r.display}`)
-    expect(shown).toEqual(['pernas +4,9%', 'peito +2,6%'])
+    expect(shown).toEqual(['quadriceps +4,9%', 'peito +2,6%'])
   })
 })
 
@@ -163,7 +163,7 @@ describe('exerciseProgress', () => {
 })
 
 describe('categoryProgress', () => {
-  const squat: PerfExercise = { id: 'sq', name: 'Agachamento', category: 'pernas' }
+  const squat: PerfExercise = { id: 'sq', name: 'Agachamento', category: 'quadriceps' }
   const press: PerfExercise = { id: 'pr', name: 'Supino', category: 'peito' }
   const bySets = (entries: [string, PerfSet[]][]) => new Map(entries)
   const twoSessions = (id: string, a: number, b: number): PerfSet[] => [
@@ -171,9 +171,9 @@ describe('categoryProgress', () => {
     { exerciseId: id, date: '2026-12-05', reps: 10, weightKg: b },
   ]
 
-  it('always returns the 5 categories, in the fixed order when nothing has data', () => {
+  it('always returns every category, in the fixed order when nothing has data', () => {
     const result = categoryProgress([], new Map(), ALL)
-    expect(result.map((r) => r.category)).toEqual(['braco', 'ombro', 'costas', 'pernas', 'peito'])
+    expect(result.map((r) => r.category)).toEqual(CATEGORIES)
     expect(result.every((r) => r.included === 0 && r.progress === 0 && r.top === undefined)).toBe(true)
   })
 
@@ -181,13 +181,13 @@ describe('categoryProgress', () => {
     const sets = bySets([['sq', twoSessions('sq', 50, 55)]])
     const before = categoryProgress([squat], sets, ALL)
     const moved = categoryProgress([{ ...squat, category: 'costas' }], sets, ALL)
-    expect(before[0].category).toBe('pernas')
+    expect(before[0].category).toBe('quadriceps')
     expect(moved[0].category).toBe('costas')
-    expect(moved.find((r) => r.category === 'pernas')?.included).toBe(0)
+    expect(moved.find((r) => r.category === 'quadriceps')?.included).toBe(0)
   })
 
   it('weights each exercise by its volume and exposes the top contribution', () => {
-    const other: PerfExercise = { id: 'sq2', name: 'Leg press', category: 'pernas' }
+    const other: PerfExercise = { id: 'sq2', name: 'Leg press', category: 'quadriceps' }
     const sets = bySets([
       ['sq', twoSessions('sq', 100, 110)],
       ['sq2', twoSessions('sq2', 100, 100)],
@@ -219,7 +219,7 @@ describe('categoryProgress', () => {
       ['pr', twoSessions('pr', 60, 66)],
     ])
     const order = categoryProgress([squat, press], sets, ALL).map((r) => r.category)
-    expect(order).toEqual(['peito', 'pernas', 'braco', 'ombro', 'costas'])
+    expect(order).toEqual(['peito', 'quadriceps', ...CATEGORIES.filter((c) => c !== 'peito' && c !== 'quadriceps')])
   })
 
   it('treats exercises that have no sets in the map as not included', () => {
@@ -239,9 +239,8 @@ describe('categoryProgress', () => {
   it('computes 20.000 sets in under 100 ms (M5.4)', () => {
     const exercises: PerfExercise[] = []
     const sets: PerfSet[] = []
-    const cats: Category[] = ['braco', 'ombro', 'costas', 'pernas', 'peito']
     for (let e = 0; e < 50; e++) {
-      exercises.push({ id: `e${e}`, name: `Ex ${e}`, category: cats[e % 5] })
+      exercises.push({ id: `e${e}`, name: `Ex ${e}`, category: CATEGORIES[e % CATEGORIES.length] })
       for (let i = 0; i < 400; i++) {
         const day = String((i % 28) + 1).padStart(2, '0')
         const month = String((Math.floor(i / 28) % 12) + 1).padStart(2, '0')

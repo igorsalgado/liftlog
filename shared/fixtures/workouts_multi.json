@@ -5,13 +5,13 @@
       "date": "2026-12-03",
       "exercises": [
         { "name": "Puxada alta", "category": "costas", "sets": [[12, 40], [10, 45], [10, 45]] },
-        { "name": "Rosca direta", "category": "braco", "sets": [[10, 12.5], [10, 12.5]] }
+        { "name": "Rosca direta", "category": "biceps", "sets": [[10, 12.5], [10, 12.5]] }
       ]
     },
     {
       "date": "2026-12-05",
       "exercises": [
-        { "name": "Agachamento livre", "category": "pernas", "sets": [[10, 60], [8, 70], [6, 80]] },
+        { "name": "Agachamento livre", "category": "quadriceps", "sets": [[10, 60], [8, 70], [6, 80]] },
         { "name": "Puxada alta", "category": "costas", "sets": [[12, 40], [12, 40]] }
       ]
     },
@@ -19,7 +19,7 @@
       "date": "2026-12-07",
       "exercises": [
         { "name": "Puxada alta", "category": "costas", "sets": [[10, 45], [8, 50]] },
-        { "name": "Rosca direta", "category": "braco", "sets": [[12, 12.5], [10, 12.5]] },
+        { "name": "Rosca direta", "category": "biceps", "sets": [[12, 12.5], [10, 12.5]] },
         { "name": "Remada | máquina", "category": "costas", "sets": [[12, 35.25]] }
       ]
     }

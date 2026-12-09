@@ -42,18 +42,21 @@ DELETED_AT = dt.datetime(2026, 12, 8, tzinfo=dt.UTC)
     [
         ([], "Treino de hoje"),
         (["peito"], "Treino de peito"),
-        (["braco"], "Treino de braço"),
-        (["costas", "pernas"], "Treino de costas e pernas"),
-        (["peito", "ombro", "braco"], "Treino de peito, ombro e braço"),
+        (["biceps"], "Treino de bíceps"),
+        (["costas", "quadriceps"], "Treino de costas e quadríceps"),
+        (["peito", "ombro", "biceps"], "Treino de peito, ombro e bíceps"),
         (
-            ["pernas", "peito", "costas", "ombro", "braco"],
-            "Treino de pernas, peito, costas, ombro e braço",
+            ["quadriceps", "peito", "costas", "ombro", "biceps"],
+            "Treino de quadríceps, peito, costas, ombro e bíceps",
         ),
         # A repeated category does not duplicate and does not move.
-        (["peito", "peito", "ombro", "peito", "ombro", "braco"], "Treino de peito, ombro e braço"),
+        (
+            ["peito", "peito", "ombro", "peito", "ombro", "biceps"],
+            "Treino de peito, ombro e bíceps",
+        ),
         # The order is the order given (exercise_order), not the fixed category order.
-        (["braco", "peito"], "Treino de braço e peito"),
-        (["peito", "braco"], "Treino de peito e braço"),
+        (["biceps", "peito"], "Treino de bíceps e peito"),
+        (["peito", "biceps"], "Treino de peito e bíceps"),
     ],
 )
 def test_workout_title(categories: list[str], expected: str) -> None:
@@ -67,7 +70,7 @@ def test_workout_title_accepts_any_iterable() -> None:
 def test_category_labels_cover_every_category_in_lowercase() -> None:
     assert tuple(CATEGORY_LABELS) == CATEGORIES
     assert all(label == label.lower() for label in CATEGORY_LABELS.values())
-    assert CATEGORY_LABELS["braco"] == "braço"
+    assert CATEGORY_LABELS["biceps"] == "bíceps"
 
 
 # --- records (pure) -------------------------------------------------------------------
@@ -295,7 +298,7 @@ def test_reads_require_a_session(api: TestClient, url: str) -> None:
 def test_acceptance_title_and_counts_of_the_real_workout(ana: Me) -> None:
     ana.load(SINGLE)
     [workout] = workouts_of(ana, **{"from": DAY, "to": DAY})
-    assert workout["title"] == "Treino de peito, ombro e braço"
+    assert workout["title"] == "Treino de peito, ombro e tríceps"
     assert workout["id"] == workout_id(ana.user_id, DAY)
     assert workout["date"] == DAY
     assert (workout["exercise_count"], workout["set_count"]) == (7, 20)
@@ -338,11 +341,11 @@ def test_acceptance_records_of_the_real_workout(ana: Me) -> None:
         ("Elevação frontal polia", 14.0, 12),
         ("Elevação frontal", 12.0, 10),
     ]
-    assert brief(records["braco"]) == [
+    assert brief(records["triceps"]) == [
         ("Tríceps francês polia", 41.0, 12),
         ("Tríceps corda", 36.0, 8),
     ]
-    assert records["costas"] == [] and records["pernas"] == []
+    assert records["costas"] == [] and records["quadriceps"] == []
 
 
 def test_weight_is_a_json_number_not_a_string(ana: Me) -> None:
@@ -359,9 +362,9 @@ def test_multi_titles_counts_and_order_of_each_day(ana: Me) -> None:
     ana.load(MULTI)
     workouts = workouts_of(ana, **{"from": "2026-12-01", "to": DAY})
     assert [(w["date"], w["title"], w["exercise_count"], w["set_count"]) for w in workouts] == [
-        ("2026-12-07", "Treino de costas e braço", 3, 5),
-        ("2026-12-05", "Treino de pernas e costas", 2, 5),
-        ("2026-12-03", "Treino de costas e braço", 2, 5),
+        ("2026-12-07", "Treino de costas e bíceps", 3, 5),
+        ("2026-12-05", "Treino de quadríceps e costas", 2, 5),
+        ("2026-12-03", "Treino de costas e bíceps", 2, 5),
     ]
 
 
@@ -383,19 +386,19 @@ def test_multi_decimal_weight_and_pipe_in_the_name(ana: Me) -> None:
 def test_multi_record_tie_on_weight_goes_to_more_reps(ana: Me) -> None:
     ana.load(MULTI)
     # Rosca direta: 12.5 kg x 10 on 12-03, x 12 and x 10 on 12-07.
-    [rosca] = records_of(ana)["braco"]
+    [rosca] = records_of(ana)["biceps"]
     assert (rosca["weight_kg"], rosca["reps"], rosca["date"]) == (12.5, 12, DAY)
 
 
 def test_multi_record_tie_on_weight_and_reps_keeps_the_oldest(ana: Me) -> None:
     ana.load(MULTI)
     # Same 12.5 x 12 again, later: the record stays on 12-07.
-    ana.add(date="2026-12-09", name="Rosca direta", category="braco", reps=12, weight_kg="12.5")
-    [rosca] = records_of(ana)["braco"]
+    ana.add(date="2026-12-09", name="Rosca direta", category="biceps", reps=12, weight_kg="12.5")
+    [rosca] = records_of(ana)["biceps"]
     assert (rosca["reps"], rosca["date"]) == (12, DAY)
     # And when an older day ties, the older day wins.
-    ana.add(date="2026-12-01", name="Rosca direta", category="braco", reps=12, weight_kg="12.5")
-    [rosca] = records_of(ana)["braco"]
+    ana.add(date="2026-12-01", name="Rosca direta", category="biceps", reps=12, weight_kg="12.5")
+    [rosca] = records_of(ana)["biceps"]
     assert rosca["date"] == "2026-12-01"
 
 
@@ -442,7 +445,7 @@ def test_workout_with_every_set_deleted_is_not_listed(ana: Me) -> None:
     ana.mark_deleted(WorkoutSet, WorkoutSet.workout_id == workout_id(ana.user_id, "2026-12-05"))
     dates = [w["date"] for w in workouts_of(ana, **{"from": "2026-12-01", "to": DAY})]
     assert dates == ["2026-12-07", "2026-12-03"]
-    assert records_of(ana)["pernas"] == []  # the only squat sets were in that workout
+    assert records_of(ana)["quadriceps"] == []  # the only squat sets were in that workout
 
 
 def test_deleted_workout_is_out_of_everything(ana: Me) -> None:
@@ -450,7 +453,7 @@ def test_deleted_workout_is_out_of_everything(ana: Me) -> None:
     ana.mark_deleted(Workout, Workout.id == workout_id(ana.user_id, "2026-12-05"))
     dates = [w["date"] for w in workouts_of(ana, **{"from": "2026-12-01", "to": DAY})]
     assert dates == ["2026-12-07", "2026-12-03"]
-    assert records_of(ana)["pernas"] == []
+    assert records_of(ana)["quadriceps"] == []
     squat = next(e for e in exercises_of(ana) if e["name"] == "Agachamento livre")
     assert squat["last_date"] is None  # not "used": its only workout is deleted
 
@@ -476,7 +479,7 @@ def test_exercise_category_is_the_current_one(ana: Me) -> None:
         session.commit()
     assert "Crucifixo" in [i["name"] for i in records_of(ana)["ombro"]]
     [workout] = workouts_of(ana, **{"from": DAY, "to": DAY})
-    assert workout["title"] == "Treino de peito, ombro e braço"
+    assert workout["title"] == "Treino de peito, ombro e tríceps"
     assert workout["exercises"][2]["category"] == "ombro"
 
 
@@ -542,7 +545,7 @@ def test_exercises_are_ordered_by_most_recent_use(ana: Me) -> None:
     ana.load(MULTI)
     # Never used: an exercise with no sets at all, and one whose only set was deleted.
     with ana.session() as session:
-        for name, category in (("Abdominal", "pernas"), ("Barra fixa", "costas")):
+        for name, category in (("Avanço", "quadriceps"), ("Barra fixa", "costas")):
             session.add(
                 Exercise(
                     id=exercise_id(ana.user_id, name),
@@ -556,8 +559,12 @@ def test_exercises_are_ordered_by_most_recent_use(ana: Me) -> None:
                 )
             )
         session.commit()
-    ana.add(date="2026-12-06", name="Zumba", category="pernas", reps=5, weight_kg="0")
-    ana.mark_deleted(WorkoutSet, WorkoutSet.exercise_id == exercise_id(ana.user_id, "Zumba"))
+    ana.add(
+        date="2026-12-06", name="Panturrilha em pé", category="panturrilhas", reps=5, weight_kg="0"
+    )
+    ana.mark_deleted(
+        WorkoutSet, WorkoutSet.exercise_id == exercise_id(ana.user_id, "Panturrilha em pé")
+    )
 
     listed = exercises_of(ana)
     assert [e["name"] for e in listed] == [
@@ -568,12 +575,12 @@ def test_exercises_are_ordered_by_most_recent_use(ana: Me) -> None:
         # 12-05
         "Agachamento livre",
         # never used (no sets, or only deleted sets), by name
-        "Abdominal",
+        "Avanço",
         "Barra fixa",
-        "Zumba",
+        "Panturrilha em pé",
     ]
-    zumba = listed[-1]
-    assert (zumba["last_sets"], zumba["last_date"]) == ([], None)
+    calf_raise = listed[-1]
+    assert (calf_raise["last_sets"], calf_raise["last_date"]) == ([], None)
 
 
 def test_exercises_order_uses_all_dates_even_with_today(ana: Me) -> None:
@@ -748,7 +755,7 @@ def test_server_reads_with_the_real_workout(
     try:
         me.load(SINGLE)
         [workout] = workouts_of(me, **{"from": DAY, "to": DAY})
-        assert workout["title"] == "Treino de peito, ombro e braço"
+        assert workout["title"] == "Treino de peito, ombro e tríceps"
         assert (workout["exercise_count"], workout["set_count"]) == (7, 20)
         assert brief(records_of(me)["peito"])[0] == ("Crucifixo", 50.0, 8)
         assert [e["name"] for e in exercises_of(me, q="ELEVAÇÃO", today=DAY)] == [

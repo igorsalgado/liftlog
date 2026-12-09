@@ -1,16 +1,16 @@
 {
-  "description": "Progressao por categoria (ADR-17). Entrada: exercicios com series {date, reps, weightKg}; saida: as 5 categorias ja ordenadas pelo ranking. `progress` e fracao (tolerancia 1e-9); `display` e o texto com 1 casa (null = sem dados). Hoje fixo em `today`.",
+  "description": "Progressao por categoria (ADR-17). Entrada: exercicios com series {date, reps, weightKg}; saida: as 9 categorias ja ordenadas pelo ranking. `progress` e fracao (tolerancia 1e-9); `display` e o texto com 1 casa (null = sem dados). Hoje fixo em `today`.",
   "today": "2026-12-08",
   "cases": [
     {
       "name": "owner_example",
-      "description": "Exemplo aprovado: Pernas +4,9% acima de Peito +2,6%",
+      "description": "Exemplo aprovado: Quadríceps +4,9% acima de Peito +2,6%",
       "period": "90",
       "exercises": [
         {
           "id": "e-agacha",
           "name": "Agachamento",
-          "category": "pernas",
+          "category": "quadriceps",
           "sets": [
             {
               "date": "2026-11-20",
@@ -27,7 +27,7 @@
         {
           "id": "e-legpress",
           "name": "Leg press",
-          "category": "pernas",
+          "category": "quadriceps",
           "sets": [
             {
               "date": "2026-11-20",
@@ -78,7 +78,7 @@
       ],
       "expected": [
         {
-          "category": "pernas",
+          "category": "quadriceps",
           "progress": 0.04879016416943205,
           "display": "+4,9%",
           "included": 2,
@@ -94,7 +94,15 @@
           "volume": 1556
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -111,6 +119,30 @@
         },
         {
           "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -164,7 +196,15 @@
           "volume": 1220
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -188,7 +228,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -252,7 +316,15 @@
           "volume": 1650
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -268,7 +340,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -323,7 +419,15 @@
           "volume": 220
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -339,7 +443,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -364,7 +492,7 @@
         {
           "id": "e-leg",
           "name": "Leg press",
-          "category": "pernas",
+          "category": "quadriceps",
           "sets": [
             {
               "date": "2026-11-20",
@@ -398,7 +526,7 @@
       ],
       "expected": [
         {
-          "category": "pernas",
+          "category": "quadriceps",
           "progress": 0.4054651081081644,
           "display": "+40,5%",
           "included": 1,
@@ -414,7 +542,15 @@
           "volume": 1100
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -423,6 +559,30 @@
         },
         {
           "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -492,7 +652,15 @@
           "volume": 1300
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -516,7 +684,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -578,7 +770,15 @@
           "volume": 2550
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -602,7 +802,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -664,7 +888,15 @@
           "volume": 3760
         },
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -688,7 +920,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -705,7 +961,7 @@
         {
           "id": "e-rosca",
           "name": "Rosca",
-          "category": "braco",
+          "category": "biceps",
           "sets": [
             {
               "date": "2026-11-20",
@@ -774,7 +1030,7 @@
           "volume": 610
         },
         {
-          "category": "braco",
+          "category": "biceps",
           "progress": 0.04879016416943205,
           "display": "+4,9%",
           "included": 1,
@@ -790,7 +1046,39 @@
           "volume": 410
         },
         {
-          "category": "pernas",
+          "category": "triceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -809,12 +1097,20 @@
     },
     {
       "name": "no_data",
-      "description": "Sem series: 5 categorias na ordem fixa, todas sem dados",
+      "description": "Sem series: 9 categorias na ordem fixa, todas sem dados",
       "period": "90",
       "exercises": [],
       "expected": [
         {
-          "category": "braco",
+          "category": "biceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "triceps",
           "progress": 0,
           "display": null,
           "included": 0,
@@ -838,7 +1134,31 @@
           "volume": 0
         },
         {
-          "category": "pernas",
+          "category": "quadriceps",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "posterior",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "gluteos",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "panturrilhas",
           "progress": 0,
           "display": null,
           "included": 0,

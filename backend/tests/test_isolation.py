@@ -13,6 +13,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sync_rows import iso, payload, routine, set_row
 
+from app.core.categories import CATEGORIES
+
 
 @pytest.fixture
 def two_users(
@@ -221,7 +223,7 @@ def test_records_return_only_own_data(two_users: tuple[TestClient, TestClient]) 
     assert [i["weight_kg"] for i in records_a["peito"]] == [100.0]
 
     records_b = b.get("/api/v1/records").json()
-    assert [g["category"] for g in records_b] == ["braco", "ombro", "costas", "pernas", "peito"]
+    assert [g["category"] for g in records_b] == list(CATEGORIES)
     assert all(g["items"] == [] for g in records_b)
 
     # B's lighter lift of the same exercise name is B's record; A's stays untouched.

@@ -16,7 +16,7 @@ import {
 
 // Ids are opaque here: the domain layer (B-13) computes the real UUIDv5/v4 values.
 const SUPINO = { id: 'ex-supino', name: 'Supino reto', nameNorm: 'supino reto', category: 'peito' as const }
-const ROSCA = { id: 'ex-rosca', name: 'Rosca direta', nameNorm: 'rosca direta', category: 'braco' as const }
+const ROSCA = { id: 'ex-rosca', name: 'Rosca direta', nameNorm: 'rosca direta', category: 'biceps' as const }
 const DAY1 = { id: 'wk-2026-12-06', date: '2026-12-06' }
 const DAY2 = { id: 'wk-2026-12-07', date: '2026-12-07' }
 const T1 = '2026-12-07T10:00:00.000Z'
@@ -193,7 +193,7 @@ describe('records', () => {
     const rows = (await records()).sort((a, b) => a.setId.localeCompare(b.setId))
     expect(rows).toEqual([
       { setId: 'a1', exerciseId: SUPINO.id, name: 'Supino reto', nameNorm: 'supino reto', category: 'peito', weightKg: 25.5, reps: 10, date: '2026-12-06' },
-      { setId: 'r1', exerciseId: ROSCA.id, name: 'Rosca direta', nameNorm: 'rosca direta', category: 'braco', weightKg: 12, reps: 10, date: '2026-12-07' },
+      { setId: 'r1', exerciseId: ROSCA.id, name: 'Rosca direta', nameNorm: 'rosca direta', category: 'biceps', weightKg: 12, reps: 10, date: '2026-12-07' },
       { setId: 's1', exerciseId: SUPINO.id, name: 'Supino reto', nameNorm: 'supino reto', category: 'peito', weightKg: 20, reps: 12, date: '2026-12-07' },
     ])
   })

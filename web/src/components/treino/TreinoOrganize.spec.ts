@@ -52,7 +52,7 @@ describe('Treino organize mode (US-2)', () => {
       [
         ['Supino reto', 'peito'],
         ['Desenvolvimento', 'ombro'],
-        ['Rosca direta', 'braco'],
+        ['Rosca direta', 'biceps'],
       ],
       ['Supino reto'],
     )
@@ -93,7 +93,7 @@ describe('Treino organize mode (US-2)', () => {
     await seed([
       ['Supino reto', 'peito'],
       ['Crucifixo', 'peito'],
-      ['Rosca direta', 'braco'],
+      ['Rosca direta', 'biceps'],
     ])
     const wrapper = await mountList()
     await organizeToggle(wrapper).trigger('click')

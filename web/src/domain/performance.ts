@@ -88,7 +88,7 @@ export function exerciseProgress(sets: readonly PerfSet[], period: PerfPeriod): 
   return { included: true, gain, volume, sessions: dates.length }
 }
 
-/** Always the 5 categories, ranked: progress desc, volume desc, fixed order; no data last. */
+/** All categories, ranked: progress desc, volume desc, fixed order; no data last. */
 export function categoryProgress(
   exercises: readonly PerfExercise[],
   setsByExercise: ReadonlyMap<string, readonly PerfSet[]>,

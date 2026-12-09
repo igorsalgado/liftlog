@@ -43,11 +43,11 @@ test('an offline plan does not change export, history, PR or the stored workout'
   await planExercises(page, [
     { name: 'Supino reto', category: 'peito' },
     { name: 'Remada curvada', category: 'costas' },
-    { name: 'Agachamento livre', category: 'pernas' },
-    { name: 'Rosca direta', category: 'braco' },
+    { name: 'Agachamento livre', category: 'quadriceps' },
+    { name: 'Rosca direta', category: 'biceps' },
   ])
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Treino de peito, costas, pernas e braço',
+    'Treino de peito, costas, quadríceps e bíceps',
   )
   await page.getByRole('button', { name: 'Organizar' }).click()
   await page.getByRole('button', { name: 'Mover Agachamento livre para cima' }).click()
@@ -55,7 +55,7 @@ test('an offline plan does not change export, history, PR or the stored workout'
   await expect(flash(page)).toContainText('Rosca direta removido do plano.')
   await page.getByRole('button', { name: 'Concluir' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    'Treino de peito, pernas e costas',
+    'Treino de peito, quadríceps e costas',
   )
   expect(await outboxCount(page)).toBe(0)
   await expect(syncChip(page)).toHaveText('Offline')
@@ -99,12 +99,12 @@ test('an offline plan does not change export, history, PR or the stored workout'
   await expect(peito).toContainText('Supino reto')
   await expect(peito).toContainText('45 kg')
   await expect(page.getByRole('region', { name: 'Costas' })).toContainText('Nenhum registro ainda')
-  await expect(page.getByRole('region', { name: 'Pernas' })).toContainText('Nenhum registro ainda')
+  await expect(page.getByRole('region', { name: 'Quadríceps' })).toContainText('Nenhum registro ainda')
 
   // Stored rows: no planned exercise became an exercise, set or workout title.
   const stored = await storedRows(page)
   expect(stored.exercises).toEqual(['Supino reto'])
-  expect(JSON.stringify(stored.workouts)).not.toMatch(/Remada|Agachamento|costas|pernas/i)
+  expect(JSON.stringify(stored.workouts)).not.toMatch(/Remada|Agachamento|costas|quadriceps/i)
   expect(stored.planned).toBe(2)
 
   // Online: the server only ever hears about Supino reto and its single set.

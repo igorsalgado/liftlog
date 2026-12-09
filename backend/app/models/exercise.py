@@ -20,7 +20,7 @@ class Exercise(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(80))
     name_norm: Mapped[str] = mapped_column(String(80))
-    category: Mapped[str] = mapped_column(String(10))
+    category: Mapped[str] = mapped_column(String(12))
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)
     server_updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime)

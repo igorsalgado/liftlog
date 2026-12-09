@@ -11,7 +11,7 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 - **Treino:** registra série a série (reps × kg), com a carga da série anterior já preenchida. Dá para planejar os exercícios do dia antes de começar e repetir o último treino com um toque.
 - **Novo RP:** ao bater o recorde de carga de um exercício, o app avisa e mostra quanto a categoria evoluiu nos últimos 90 dias.
 - **Histórico:** treinos por período (7 dias, 30 dias, tudo), com edição e remoção de séries e opção de desfazer.
-- **RP e Desempenho:** recordes pessoais por exercício e um ranking das categorias (Pernas, Peito, Ombro, Braço, Costas) pela progressão de força estimada.
+- **RP e Desempenho:** recordes pessoais por exercício e um ranking pela progressão de força estimada em Bíceps, Tríceps, Ombro, Costas, Quadríceps, Posterior de coxa, Glúteos, Panturrilhas e Peito.
 - **Exportar:** gera o treino em Markdown (hoje, 3 ou 7 dias) para compartilhar, copiar ou baixar.
 - **Offline:** tudo fica no celular (IndexedDB) e sincroniza quando a conexão volta.
 - **Instalável:** PWA com ícone na tela inicial.

@@ -32,10 +32,10 @@ async function seed(
   }
 }
 
-/** The owner example (ADR-17): Pernas +4,9% above Peito +2,6%. */
+/** The owner example (ADR-17): Quadríceps +4,9% above Peito +2,6%. */
 async function seedOwnerExample() {
-  await seed('agacha', 'Agachamento', 'pernas', [[D1, [[5, 100]]], [D2, [[5, 105]]]])
-  await seed('legpress', 'Leg press', 'pernas', [[D1, [[10, 200]]], [D2, [[12, 200]]]])
+  await seed('agacha', 'Agachamento', 'quadriceps', [[D1, [[5, 100]]], [D2, [[5, 105]]]])
+  await seed('legpress', 'Leg press', 'quadriceps', [[D1, [[10, 200]]], [D2, [[12, 200]]]])
   await seed('supino', 'Supino', 'peito', [[D1, [[10, 60]]], [D2, [[10, 62]]]])
   await seed('crucifixo', 'Crucifixo', 'peito', [[D1, [[12, 14]]], [D2, [[12, 14]]]])
 }
@@ -74,27 +74,31 @@ describe('PerformanceSection (B-44)', () => {
     wrapper.unmount()
   })
 
-  it('starts with a skeleton of 5 bars while loading', () => {
+  it('starts with a skeleton of 9 bars while loading', () => {
     const wrapper = mount(PerformanceSection)
     const skeleton = wrapper.get('.perf__skeleton')
     expect(skeleton.attributes('aria-busy')).toBe('true')
-    expect(skeleton.findAll('.perf__skeleton-row')).toHaveLength(5)
+    expect(skeleton.findAll('.perf__skeleton-row')).toHaveLength(9)
     wrapper.unmount()
   })
 
-  it('ranks the 5 categories: owner example Pernas +4,9% above Peito +2,6%, no data last', async () => {
+  it('ranks Quadríceps +4,9% above Peito +2,6%, with categories without data last', async () => {
     await seedOwnerExample()
     const wrapper = await mountSection()
     expect(wrapper.get('ol').attributes('aria-label')).toBe('Progressão por categoria')
     expect(summaries(wrapper)).toEqual([
-      '1º Pernas: +4,9%, 2 exercícios',
+      '1º Quadríceps: +4,9%, 2 exercícios',
       '2º Peito: +2,6%, 2 exercícios',
-      '3º Braço: sem dados no período',
-      '4º Ombro: sem dados no período',
-      '5º Costas: sem dados no período',
+      '3º Bíceps: sem dados no período',
+      '4º Tríceps: sem dados no período',
+      '5º Ombro: sem dados no período',
+      '6º Costas: sem dados no período',
+      '7º Posterior de coxa: sem dados no período',
+      '8º Glúteos: sem dados no período',
+      '9º Panturrilhas: sem dados no período',
     ])
     const visible = items(wrapper).map((li) => li.get('.perf__value').text())
-    expect(visible).toEqual(['+4,9%', '+2,6%', 'Sem dados no período', 'Sem dados no período', 'Sem dados no período'])
+    expect(visible).toEqual(['+4,9%', '+2,6%', ...Array(7).fill('Sem dados no período')])
     wrapper.unmount()
   })
 
@@ -104,15 +108,15 @@ describe('PerformanceSection (B-44)', () => {
     const widths = wrapper.findAllComponents(PerformanceBar).map((b) => b.props('ratio'))
     expect(widths[0]).toBe(1)
     expect(widths[1]).toBeCloseTo(0.0257 / 0.0488, 1)
-    expect(widths.slice(2)).toEqual([0, 0, 0])
+    expect(widths.slice(2)).toEqual(Array(7).fill(0))
     expect(wrapper.get('.bar').attributes('aria-hidden')).toBe('true')
     expect(wrapper.get('.bar__fill').attributes('style')).toContain('width: 100%')
     wrapper.unmount()
   })
 
   it('a tiny positive progress still gets a visible bar (at least 4%)', async () => {
-    await seed('big', 'Leg press', 'pernas', [[D1, [[10, 100]]], [D2, [[10, 150]]]])
-    await seed('small', 'Rosca', 'braco', [[D1, [[10, 100]]], [D2, [[10, 101]]]])
+    await seed('big', 'Leg press', 'quadriceps', [[D1, [[10, 100]]], [D2, [[10, 150]]]])
+    await seed('small', 'Rosca', 'biceps', [[D1, [[10, 100]]], [D2, [[10, 101]]]])
     const wrapper = await mountSection()
     const [, second] = wrapper.findAllComponents(PerformanceBar)
     expect(second.props('ratio')).toBeCloseTo(0.04, 5)

@@ -8,7 +8,7 @@ EMPTY_TITLE = "Treino de hoje"
 
 
 def workout_title(categories_in_order: Iterable[str]) -> str:
-    """ "Treino de peito, ombro e braço".
+    """ "Treino de peito, ombro e bíceps".
 
     `categories_in_order` is one category per set (or per exercise), already sorted by
     `exercise_order`, then `set_number`. Repeated categories count once, at their first
