@@ -1,0 +1,859 @@
+{
+  "description": "Progressao por categoria (ADR-17). Entrada: exercicios com series {date, reps, weightKg}; saida: as 5 categorias ja ordenadas pelo ranking. `progress` e fracao (tolerancia 1e-9); `display` e o texto com 1 casa (null = sem dados). Hoje fixo em `today`.",
+  "today": "2026-12-08",
+  "cases": [
+    {
+      "name": "owner_example",
+      "description": "Exemplo aprovado: Pernas +4,9% acima de Peito +2,6%",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-agacha",
+          "name": "Agachamento",
+          "category": "pernas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 5,
+              "weightKg": 100
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 5,
+              "weightKg": 105
+            }
+          ]
+        },
+        {
+          "id": "e-legpress",
+          "name": "Leg press",
+          "category": "pernas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 200
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 12,
+              "weightKg": 200
+            }
+          ]
+        },
+        {
+          "id": "e-supino",
+          "name": "Supino",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 60
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 62
+            }
+          ]
+        },
+        {
+          "id": "e-crucifixo",
+          "name": "Crucifixo",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 12,
+              "weightKg": 14
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 12,
+              "weightKg": 14
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "pernas",
+          "progress": 0.04879016416943205,
+          "display": "+4,9%",
+          "included": 2,
+          "withoutComparison": 0,
+          "volume": 5425
+        },
+        {
+          "category": "peito",
+          "progress": 0.025709244115712546,
+          "display": "+2,6%",
+          "included": 2,
+          "withoutComparison": 0,
+          "volume": 1556
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "single_session_excluded",
+      "description": "Exercicio de uma sessao fica fora do ganho e do peso",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-supino",
+          "name": "Supino",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 60
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 62
+            }
+          ]
+        },
+        {
+          "id": "e-novo",
+          "name": "Crucifixo inclinado",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 100
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "peito",
+          "progress": 0.032789822822990755,
+          "display": "+3,3%",
+          "included": 1,
+          "withoutComparison": 1,
+          "volume": 1220
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "over_12_reps_volume_only",
+      "description": "Mais de 12 reps contam no volume, nao no e1RM",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-remada",
+          "name": "Remada",
+          "category": "costas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 50
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 55
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 15,
+              "weightKg": 40
+            }
+          ]
+        },
+        {
+          "id": "e-pulldown",
+          "name": "Puxada",
+          "category": "costas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 15,
+              "weightKg": 30
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 15,
+              "weightKg": 35
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "costas",
+          "progress": 0.09531017980432493,
+          "display": "+9,5%",
+          "included": 1,
+          "withoutComparison": 1,
+          "volume": 1650
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "peito",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "zero_kg_sets",
+      "description": "Serie de 0 kg fica fora do e1RM e soma 0 no volume",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-elev",
+          "name": "Elevacao lateral",
+          "category": "ombro",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 10
+            },
+            {
+              "date": "2026-11-20",
+              "reps": 20,
+              "weightKg": 0
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 12
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "ombro",
+          "progress": 0.1823215567939548,
+          "display": "+18,2%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 220
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "peito",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "gain_cap",
+      "description": "Ganho limitado a +-ln 1,5; negativo fica acima de sem dados",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-leg",
+          "name": "Leg press",
+          "category": "pernas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 10
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 100
+            }
+          ]
+        },
+        {
+          "id": "e-puxada",
+          "name": "Puxada",
+          "category": "costas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 100
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 10
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "pernas",
+          "progress": 0.4054651081081644,
+          "display": "+40,5%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 1100
+        },
+        {
+          "category": "costas",
+          "progress": -0.4054651081081644,
+          "display": "−40,5%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 1100
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "peito",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "period_30",
+      "description": "Periodo de 30 dias: limites inclusivos (09/11 entra, 08/11 sai)",
+      "period": "30",
+      "exercises": [
+        {
+          "id": "e-supino",
+          "name": "Supino reto",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-08-01",
+              "reps": 10,
+              "weightKg": 60
+            },
+            {
+              "date": "2026-09-09",
+              "reps": 10,
+              "weightKg": 61
+            },
+            {
+              "date": "2026-09-10",
+              "reps": 10,
+              "weightKg": 62
+            },
+            {
+              "date": "2026-11-08",
+              "reps": 10,
+              "weightKg": 63
+            },
+            {
+              "date": "2026-11-09",
+              "reps": 10,
+              "weightKg": 64
+            },
+            {
+              "date": "2026-12-08",
+              "reps": 10,
+              "weightKg": 66
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "peito",
+          "progress": 0.030771658666753687,
+          "display": "+3,1%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 1300
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "period_90",
+      "description": "Periodo de 90 dias: limites inclusivos (10/09 entra, 09/09 sai)",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-supino",
+          "name": "Supino reto",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-08-01",
+              "reps": 10,
+              "weightKg": 60
+            },
+            {
+              "date": "2026-09-09",
+              "reps": 10,
+              "weightKg": 61
+            },
+            {
+              "date": "2026-09-10",
+              "reps": 10,
+              "weightKg": 62
+            },
+            {
+              "date": "2026-11-08",
+              "reps": 10,
+              "weightKg": 63
+            },
+            {
+              "date": "2026-11-09",
+              "reps": 10,
+              "weightKg": 64
+            },
+            {
+              "date": "2026-12-08",
+              "reps": 10,
+              "weightKg": 66
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "peito",
+          "progress": 0.06252035698133414,
+          "display": "+6,3%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 2550
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "period_all",
+      "description": "Tudo: sem limite inferior",
+      "period": "all",
+      "exercises": [
+        {
+          "id": "e-supino",
+          "name": "Supino reto",
+          "category": "peito",
+          "sets": [
+            {
+              "date": "2026-08-01",
+              "reps": 10,
+              "weightKg": 60
+            },
+            {
+              "date": "2026-09-09",
+              "reps": 10,
+              "weightKg": 61
+            },
+            {
+              "date": "2026-09-10",
+              "reps": 10,
+              "weightKg": 62
+            },
+            {
+              "date": "2026-11-08",
+              "reps": 10,
+              "weightKg": 63
+            },
+            {
+              "date": "2026-11-09",
+              "reps": 10,
+              "weightKg": 64
+            },
+            {
+              "date": "2026-12-08",
+              "reps": 10,
+              "weightKg": 66
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "peito",
+          "progress": 0.09531017980432493,
+          "display": "+9,5%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 3760
+        },
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "ranking_ties",
+      "description": "Empate: mais volume; depois ordem fixa das categorias",
+      "period": "90",
+      "exercises": [
+        {
+          "id": "e-rosca",
+          "name": "Rosca",
+          "category": "braco",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 20
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 21
+            }
+          ]
+        },
+        {
+          "id": "e-elev",
+          "name": "Elevacao",
+          "category": "ombro",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 20
+            },
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 10
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 21
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 10
+            }
+          ]
+        },
+        {
+          "id": "e-remada",
+          "name": "Remada",
+          "category": "costas",
+          "sets": [
+            {
+              "date": "2026-11-20",
+              "reps": 10,
+              "weightKg": 20
+            },
+            {
+              "date": "2026-12-05",
+              "reps": 10,
+              "weightKg": 21
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "category": "ombro",
+          "progress": 0.04879016416943205,
+          "display": "+4,9%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 610
+        },
+        {
+          "category": "braco",
+          "progress": 0.04879016416943205,
+          "display": "+4,9%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 410
+        },
+        {
+          "category": "costas",
+          "progress": 0.04879016416943205,
+          "display": "+4,9%",
+          "included": 1,
+          "withoutComparison": 0,
+          "volume": 410
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "peito",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    },
+    {
+      "name": "no_data",
+      "description": "Sem series: 5 categorias na ordem fixa, todas sem dados",
+      "period": "90",
+      "exercises": [],
+      "expected": [
+        {
+          "category": "braco",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "ombro",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "costas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "pernas",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        },
+        {
+          "category": "peito",
+          "progress": 0,
+          "display": null,
+          "included": 0,
+          "withoutComparison": 0,
+          "volume": 0
+        }
+      ]
+    }
+  ]
+}
