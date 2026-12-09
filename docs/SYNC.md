@@ -21,7 +21,19 @@ Editar = sobrescrever as linhas e enfileirar de novo. Apagar = `deletedAt = now`
 
 Registrar uma única série (tela Treino, ADR-12) segue os mesmos passos, numa transação, com `setNumber` = maior `setNumber` ativo do slot + 1 calculado dentro dela.
 
-> **O plano não é sincronizado.** A tabela `plan` do Dexie (exercícios planejados do dia, ainda sem séries) nunca passa pela outbox nem chega ao servidor; planejar, reordenar e remover não mudam o contador de pendentes. Só séries, exercícios e treinos entram na outbox, e o treino nasce na primeira série registrada. Ver `docs/DATA_MODEL.md` e `docs/specs/treino-plano-antecipado.md`.
+> **O plano não é sincronizado.** A tabela `plan` do Dexie (exercícios planejados do dia, ainda sem séries) nunca passa pela outbox nem chega ao servidor; planejar, reordenar, remover e **repetir o último treino** não mudam o contador de pendentes. Só séries, exercícios e treinos entram na outbox, e o treino nasce na primeira série registrada. Ver `docs/DATA_MODEL.md` e `docs/specs/treino-plano-antecipado.md`.
+
+### Edição retroativa pelo Histórico (ADR-16)
+
+Editar reps ou carga, apagar uma série ou apagar o exercício de um dia passado **só mexe em linhas `sets`** e usa a outbox e o LWW de sempre; o servidor não ganha rota nem regra nova. Semântica:
+
+- **`updatedAt` estritamente crescente.** Toda escrita local usa `updatedAt = max(agora, updatedAt anterior + 1 ms)` (`bump`). O servidor só aplica `updated_at` estritamente maior; sem o `bump`, um Desfazer no mesmo milissegundo seria ignorado e a linha voltaria no pull com o valor errado.
+- **Exclusão lógica por série.** Apagar = `deletedAt = updatedAt = bump(...)`. A linha `exercises` nunca é apagada por esta ação.
+- **Renumeração.** Ao apagar uma série do meio, as seguintes do exercício ganham `setNumber − 1`, com `updatedAt` novo e entrada na outbox (só as linhas que mudaram). A invariante "1, 2, 3…" se mantém, e o rótulo "Registrar série N" continua batendo com `registerSet` (maior `setNumber` ativo + 1).
+- **A linha `workouts` é mantida.** Quando o dia fica sem séries ativas, o treino **não** é apagado: some do Histórico e do export porque `buildDay` ignora treino sem séries ativas e o servidor o omite (`/workouts`, `/records`, `/export`). Apagar `workouts` abriria uma corrida LWW em que uma série registrada em outro aparelho nesse dia ficaria escondida.
+- **Desfazer** regrava apenas as linhas que a ação reescreveu, com valores anteriores e `updatedAt = bump(atual, agora)`; é idempotente.
+- **Conflito.** Edição concorrente contra exclusão de outro aparelho: vence o maior `updatedAt`, então uma edição posterior "ressuscita" a série (risco LWW já aceito).
+- **Sem aviso de RP.** Edições e pulls não disparam "Novo RP!"; RP, progressão por categoria, título e export são recalculados a partir de `sets`.
 
 ## `sync()` no cliente
 
@@ -71,6 +83,7 @@ Depois do push, o **pull**: linhas do usuário com `server_updated_at > cursor` 
 - **Eco:** o pull devolve também as linhas que o próprio push acabou de escrever. É inofensivo (o cliente aplica se `updated_at >=`).
 - **Falha no banco:** rollback total e `500 internal_error`, sem estado parcial e sem vazar a mensagem do driver.
 - **Risco aceito (LWW puro):** um aparelho com relógio adiantado faz o `updated_at` dele vencer as edições seguintes daquela linha até o relógio real alcançá-lo.
+- **Orçamento de instruções (ADR-13):** cada instrução SQL custa 2 chamadas HTTP ao Turso. O `/sync` só pull usa 4 instruções e um push pequeno cerca de 8 (eram 7 e ~16), sem mudar nenhuma regra acima. Consulta nova no `/sync` precisa de justificativa; a telemetria (`db_stmts`, `docs/DEPLOY.md` §7) mostra a regressão.
 
 Tudo numa transação. A operação é idempotente: reenviar o mesmo lote não muda nada.
 
@@ -86,3 +99,7 @@ Tudo numa transação. A operação é idempotente: reenviar o mesmo lote não m
 | Série apontando para exercício de outro usuário | `rejected: foreign_owner` |
 | Lote com 1.200 linhas no servidor para puxar | `has_more: true`, segunda chamada traz o resto |
 | Apagar série offline e sincronizar | `deleted_at` propaga para o outro aparelho |
+| Editar reps ou carga de uma série antiga (`updated_at` maior) | Valor novo em `/workouts`, `/records` e `/export` |
+| Apagar a série do meio e renumerar | Seguintes com `set_number − 1` aplicados; a apagada some das leituras |
+| Esvaziar o dia e depois registrar uma série nele | `workouts` continua existindo; o dia reaparece com a série nova |
+| Desfazer no mesmo milissegundo da edição | `bump` garante `updated_at` maior; o servidor aplica a restauração |

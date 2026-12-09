@@ -2,7 +2,7 @@
 
 ## Princípios
 
-- Uma série é uma linha. Nome do treino e RP são calculados, nunca gravados.
+- Uma série é uma linha. Nome do treino, RP e progressão por categoria são calculados, nunca gravados.
 - Tudo que sincroniza tem `updated_at` (relógio do cliente, decide conflito), `server_updated_at` (relógio do servidor, cursor do pull) e `deleted_at` (exclusão lógica).
 - IDs gerados no cliente para funcionar offline sem colisão entre aparelhos.
 
@@ -88,7 +88,7 @@ Front: usar `uuid` (`v5`, `v4`). Back: `uuid.uuid5`, `uuid.uuid4`. Teste em `sha
 >
 > - **Datas e horas** (`DateTime(tz)` nas tabelas acima) usam o tipo `UTCDateTime`: texto UTC de largura fixa `YYYY-MM-DDTHH:MM:SS.ffffffZ` (`String(27)`). A ordem do texto é a ordem cronológica, o que o cursor do sync (`server_updated_at > cursor`) exige. Só aceita datetime com fuso e devolve aware em UTC.
 > - **`weight_kg`** usa o tipo `WeightKg`: inteiro em centésimos de kg (50,25 kg → `5025`), exposto como `Decimal` de 2 casas (`ROUND_HALF_UP`; `float` é recusado). Mantém exatos o `ORDER BY weight_kg DESC` do RP e o índice. Em SQL cru, lembre que o valor está em centésimos.
-> - **Foreign keys:** `PRAGMA foreign_keys=ON` em toda conexão (listener em `db.py` e no `env.py` do Alembic). O `libsql-server` já vem com FK ligada; a cascata foi testada nos dois.
+> - **Foreign keys:** `PRAGMA foreign_keys=ON` em toda conexão (listener em `db.py` e no `env.py` do Alembic). O `libsql-server` já vem com FK ligada; a cascata foi testada nos dois. Ligar o PRAGMA só nas conexões de escrita foi avaliado e descartado (ADR-13).
 > - **Erros de constraint:** o driver `libsql-experimental` levanta `ValueError` (ex.: `CHECK constraint failed: ck_sets_reps_range`), não `sqlalchemy.exc.IntegrityError`. Valide antes de gravar (sync) e não confie em `except IntegrityError`.
 > - **Migrations** usam só tipos genéricos (`String(27)`, `Integer`), sem importar código do app, para o histórico não depender dele.
 
@@ -99,6 +99,21 @@ Front: usar `uuid` (`v5`, `v4`). Back: `uuid.uuid5`, `uuid.uuid4`. Teste em `sha
 **RP por exercício:** entre séries não apagadas do usuário, por `exercise_id`, escolher `ORDER BY weight_kg DESC, reps DESC, created_at ASC LIMIT 1` (ou `ROW_NUMBER()` com a mesma ordem). Devolver carga, reps e a data do treino.
 
 **Sugestão de valores:** para cada exercício, as séries do treino mais recente (data < hoje) que contém esse exercício, ordenadas por `set_number`.
+
+**Progressão por categoria (ADR-17):** calculada no cliente (`web/src/domain/performance.ts`) a partir das séries ativas e das datas dos treinos, por período (30 dias, 90 dias, Tudo). **Nada é gravado**: sem tabela, coluna, migration ou rota. Fórmula e fixture compartilhada (`shared/fixtures/category_progress.json`) em `docs/specs/desempenho-categorias.md`.
+
+**Novo RP no ato do registro:** também só no cliente (`web/src/domain/recordEvents.ts`), derivado de `sets`; não é persistido. Ver `docs/specs/aviso-novo-rp.md`.
+
+## Edição retroativa (ADR-16)
+
+Editar ou apagar séries de dias passados altera **apenas linhas `sets`** (`reps`, `weight_kg`, `set_number`, `updated_at`, `deleted_at`). Regras do modelo:
+
+- `updated_at` de qualquer escrita local é `max(agora, anterior + 1 ms)`.
+- Apagar uma série é lógico (`deleted_at`); as seguintes do exercício são renumeradas (`set_number − 1`), mantendo 1..n.
+- A linha `workouts` **não** é apagada quando o dia fica sem séries ativas; o dia some por não ter séries ativas. Nenhuma coluna ou constraint nova.
+- Nome, categoria, ordem e data não são editáveis (ADR-05).
+
+Detalhes do protocolo em `docs/SYNC.md`.
 
 ## Dexie (front)
 
@@ -138,7 +153,7 @@ db.version(2).stores({
 
 Ciclo de vida e regras:
 
-- **Criação:** `planExercise` (recusa nome vazio, duplicado no dia e mais de 20 exercícios no dia). Não toca `exercises`, `workouts` nem `sets`.
+- **Criação:** `planExercise` (recusa nome vazio, duplicado no dia e mais de 20 exercícios no dia) e `repeatWorkout` (traz os exercícios de um treino anterior com a mesma regra de limite e duplicado, `docs/specs/repetir-ultimo-treino.md`). Nenhum toca `exercises`, `workouts` nem `sets`.
 - **IDs:** o plano não guarda `exerciseId` nem `workoutId`. Os UUIDv5 são calculados só na primeira série registrada (`registerSet`), com `userId` e data/nome, como em `saveExercise`. Série continua UUIDv4.
 - **Ordem:** `nextOrder = max(ordem de sets ativos do dia, ordem de plan do dia) + 1`; ao registrar a 1ª série, `sets.exerciseOrder` recebe a ordem do plano.
 - **Saída do plano:** a 1ª série registrada remove a linha de `plan` na mesma transação; `undoRegisterSet` da 1ª série a devolve. `removePlanned` apaga a linha (Desfazer a recoloca).

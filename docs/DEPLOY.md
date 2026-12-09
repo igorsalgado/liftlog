@@ -15,17 +15,19 @@
 
 ```bash
 turso auth login
-turso db create treino-prod          # escolher a região mais próxima da região da função na Vercel
+turso db create treino-prod          # região igual à da função na Vercel (gru1 = São Paulo → aws-sa-east-1)
 turso db show treino-prod --url      # → DATABASE_URL (libsql://…)
 turso db tokens create treino-prod   # → TURSO_AUTH_TOKEN
 ```
+
+A região do banco e a da função **devem coincidir** (ADR-13): o driver faz 2 chamadas HTTP por instrução SQL, e cada uma paga o tempo de ida e volta entre a função e o Turso. Com a função em outro continente, um `SELECT 1` chegou a levar ~1,25 s. `turso db show treino-prod` lista a região do banco. Se mudar uma das duas, mude a outra junto.
 
 `config.py` converte a `DATABASE_URL` para o formato do SQLAlchemy: `libsql://host` → `sqlite+libsql://host?secure=true` (com `auth_token` em `connect_args`); `http://localhost:8080` (local) → `sqlite+libsql://localhost:8080?secure=false`.
 
 ## 3. [HUMANO] Vercel — projeto
 
 1. Criar o projeto e ligar ao repositório: `vercel link` (gera `.vercel/project.json`, que está no `.gitignore`). O deploy por push da integração Git fica desligado (`git.deploymentEnabled: false`): quem publica é o GitHub Actions.
-2. Settings → General: **Node.js Version** `24.x` (igual ao `.nvmrc`). Settings → Functions: região a mesma (ou a mais próxima) do Turso.
+2. Settings → General: **Node.js Version** `24.x` (igual ao `.nvmrc`). **Região da função:** fixada no `vercel.json` (`"regions": ["gru1"]`, São Paulo, a mesma do Turso); não depende do painel. Depois de qualquer deploy, confira (§7).
 3. Settings → Environment Variables. Cadastrar exatamente estas, marcando os ambientes indicados:
 
 | Variável | Production | Preview | Valor |
@@ -39,9 +41,9 @@ turso db tokens create treino-prod   # → TURSO_AUTH_TOKEN
 | `ALLOWED_EMAILS` | ✔ | ✔ | vazio (aberto) ou lista separada por vírgula |
 | `DEV_LOGIN_ENABLED` | `false` | `false` | literal; nunca `true` fora do ambiente local |
 
-   Opcionais (têm padrão no `config.py`): `SESSION_DAYS` (30), `RATE_LIMIT_PER_MINUTE` (60), `APP_NAME` e `VITE_APP_NAME` (`Treino`). `GIT_SHA` não precisa: a Vercel injeta `VERCEL_GIT_COMMIT_SHA`.
+   Opcionais (têm padrão no `config.py`): `SESSION_DAYS` (30), `RATE_LIMIT_PER_MINUTE` (60), `APP_NAME` e `VITE_APP_NAME` (`Treino`), `SERVER_TIMING` (`false`; ver §7). `GIT_SHA` não precisa: a Vercel injeta `VERCEL_GIT_COMMIT_SHA`.
 
-   **Preview e banco.** Só o `deploy.yml` (push na `main`) roda `alembic upgrade head`. Se o Preview apontar para o mesmo banco de produção, um PR com migration nova vai rodar contra o schema antigo. O mais seguro é um banco Turso separado para Preview (`turso db create treino-preview`); se usar o mesmo, trate o preview como somente leitura.
+   **Preview e banco.** Só o `deploy.yml` (push na `main`) roda `alembic upgrade head`. Se o Preview apontar para o mesmo banco de produção, um PR com migration nova vai rodar contra o schema antigo. O mais seguro é um banco Turso separado para Preview (`turso db create treino-preview`, na mesma região); se usar o mesmo, trate o preview como somente leitura.
 4. Criar token pessoal (Account Settings → Tokens) → `VERCEL_TOKEN`. Copiar `orgId` e `projectId` de `.vercel/project.json` → `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID`.
 
 ## 4. [HUMANO] GitHub — segredos
@@ -73,6 +75,7 @@ Proteção da `main`: exigir os checks `backend` e `frontend` do `ci` verdes e 1
 {
   "buildCommand": "cd web && npm ci && npm run build",
   "outputDirectory": "web/dist",
+  "regions": ["gru1"],
   "functions": {
     "api/index.py": { "includeFiles": "backend/**", "maxDuration": 30 }
   },
@@ -96,11 +99,14 @@ Proteção da `main`: exigir os checks `backend` e `frontend` do `ci` verdes e 1
 }
 ```
 
+**Região (ADR-13).** `"regions": ["gru1"]` mantém a função em São Paulo, ao lado do Turso (`aws-sa-east-1`). `regions` fica na raiz do arquivo, fora de `functions`. Sem ele, a função rodava em `iad1` (Washington) e cada chamada ao banco custava ~115 ms.
+
 **Headers de segurança.** A API (`/api/*`) já responde com os seus próprios, pelo middleware do FastAPI (`default-src 'none'`, nosniff, `X-Frame-Options: DENY`, HSTS fora de `development`); por isso a regra acima exclui `/api/`. O front estático é servido pela Vercel e recebe a CSP do SPA pelo `vercel.json`, que libera `accounts.google.com` para o Google Identity Services (script, estilo, iframe e conexões do botão de login). Ao mexer no `vercel.json` da raiz, mantenha esse bloco igual a este e confira no navegador que o botão do Google carrega, sem violações de CSP no console, também com o service worker.
 
 ## 6. Checklist de smoke em produção
 
 - [ ] `GET /api/v1/health` → `200`, `db: ok`
+- [ ] `X-Vercel-Id` do `/health` mostra `gru1::gru1::…` (§7)
 - [ ] Login com conta Google real
 - [ ] Registrar um exercício, recarregar, continua lá
 - [ ] Modo avião: registrar; voltar online; aparece em outro aparelho
@@ -108,3 +114,31 @@ Proteção da `main`: exigir os checks `backend` e `frontend` do `ci` verdes e 1
 - [ ] Exportar Hoje → Compartilhar → abre no app do Claude
 - [ ] Segunda conta Google não vê dados da primeira
 - [ ] `DELETE /me` com conta de teste apaga tudo
+
+## 7. Latência: conferir a região e ler a telemetria
+
+**Conferir a região.** A função precisa estar na mesma região do Turso:
+
+```bash
+curl -sD- https://<domínio>/api/v1/health -o /dev/null | grep -i x-vercel-id
+# esperado: x-vercel-id: gru1::gru1::<id>      (<edge>::<função>::<id>)
+```
+
+O segundo campo é a região da função. `iad1` ali significa que o `regions` do `vercel.json` não está valendo.
+
+**Linha de telemetria.** Toda requisição da API escreve uma linha de log, sem corpo, e-mail ou token:
+
+```
+request method=GET path=/api/v1/workouts status=200 db_stmts=2 db_ms=38 total_ms=61 user_id=<uuid>
+```
+
+| Campo | Significado |
+| --- | --- |
+| `db_stmts` | instruções SQL da requisição; cada uma custa 2 chamadas HTTP ao Turso |
+| `db_ms` | tempo total gasto no banco |
+| `total_ms` | tempo total da requisição na função |
+| `user_id` | só em rota autenticada |
+
+Para ler: Vercel → projeto → **Logs** (ou `vercel logs <url>`), filtrando por `request method=` e, se quiser, pelo caminho. Referências de saúde: `/health` com `db_stmts=1`; `/sync` só pull com 4 e push pequeno com cerca de 8. Se `db_ms` é a maior parte de `total_ms` e `db_stmts` está baixo, confira a região (acima). Se `db_stmts` subiu, uma consulta nova entrou na rota.
+
+**`Server-Timing`.** A resposta traz `Server-Timing: db;dur=…, total;dur=…` fora de produção. Em produção o header só sai com `SERVER_TIMING=true` (padrão `false`); ligue por pouco tempo para diagnosticar e desligue depois.

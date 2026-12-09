@@ -16,7 +16,9 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 - Funcionamento offline com sincronização automática
 - Conta: login Google, logout, apagar conta, exportar dados (LGPD)
 
-**Fora do MVP (o desenho já deixa espaço):** timer de descanso, registro por voz, coach com IA dentro do app (`/insights`), MCP server, edição de treinos antigos pelo Histórico, unidades além de kg.
+**Entrou depois do MVP:** plano antecipado do treino (ADR-12), repetir o último treino, aviso "Novo RP!", edição de séries antigas pelo Histórico (ADR-16) e desempenho por categoria na tela RP (ADR-17). Specs em `docs/specs/`.
+
+**Fora do MVP (o desenho já deixa espaço):** timer de descanso, registro por voz, coach com IA dentro do app (`/insights`), unidades além de kg.
 
 ## 2. As 5 telas
 
@@ -25,9 +27,9 @@ Uma tela de login e quatro telas principais ligadas por uma barra inferior fixa 
 | # | Tela | Rota | O que mostra | Ações |
 | --- | --- | --- | --- | --- |
 | 1 | Login | `/login` | Nome do app, frase curta, botão do Google | Entrar com Google |
-| 2 | Treino | `/` | Título automático do treino de hoje, exercícios salvos e card do exercício atual | Categoria, séries −/+, reps e kg por série, OK, + Exercício, editar; planejar exercícios antes de treinar, expandir item e registrar série a série, Organizar (ADR-12) |
-| 3 | Histórico | `/historico` | Treinos por dia com nome, nº de exercícios e séries | Filtro 7 dias / 30 dias / Tudo, expandir treino |
-| 4 | RP | `/rp` | Um bloco por categoria com a maior carga de cada exercício, reps e data | Somente leitura |
+| 2 | Treino | `/` | Título automático do treino de hoje, exercícios salvos e card do exercício atual | Categoria, séries −/+, reps e kg por série, OK, + Exercício, editar; planejar exercícios antes de treinar, repetir o último treino, expandir item e registrar série a série, Organizar (ADR-12) |
+| 3 | Histórico | `/historico` | Treinos por dia com nome, nº de exercícios e séries | Filtro 7 dias / 30 dias / Tudo, expandir treino, editar ou apagar séries (ADR-16) |
+| 4 | RP | `/rp` | Seção Desempenho (progressão por categoria) e um bloco por categoria com a maior carga de cada exercício, reps e data | Trocar o período do Desempenho; o restante é somente leitura |
 | 5 | Exportar | `/exportar` | Prévia do `.md` e nome do arquivo | Hoje / 3 dias / 7 dias, Compartilhar, Copiar, Baixar |
 
 ## 3. Regras de negócio
@@ -36,12 +38,15 @@ Uma tela de login e quatro telas principais ligadas por uma barra inferior fixa 
 - **Exercício:** pertence a um usuário, tem nome e categoria. O nome é único por usuário, comparado de forma normalizada (minúsculas, sem acento, espaços colapsados).
 - **Treino:** um por usuário por data local. É criado implicitamente quando a primeira série do dia é salva.
 - **Nome do treino:** "Treino de " + categorias distintas do dia, em minúsculas, na ordem em que apareceram pela primeira vez (por `exercise_order`), unidas por ", " e " e " antes da última. Ex.: "Treino de peito, ombro e braço". Sem séries: "Treino de hoje".
-- **Plano do dia (ADR-12):** exercícios adicionados antes de terem séries. Vivem só no aparelho (tabela Dexie `plan`), não sincronizam e não entram em nome do treino persistido, histórico, RP, contagens nem export. O nome do treino mostrado na tela Treino inclui as categorias dos planejados (prévia). O treino continua sendo criado na primeira série registrada. Planejado e dia com séries compartilham o limite de 20 exercícios por dia e a chave de nome normalizado (sem duplicata). Contrato: `docs/specs/treino-plano-antecipado.md`.
+- **Plano do dia (ADR-12):** exercícios adicionados antes de terem séries. Vivem só no aparelho (tabela Dexie `plan`), não sincronizam e não entram em nome do treino persistido, histórico, RP, contagens nem export. O nome do treino mostrado na tela Treino inclui as categorias dos planejados (prévia). O treino continua sendo criado na primeira série registrada. Planejado e dia com séries compartilham o limite de 20 exercícios por dia e a chave de nome normalizado (sem duplicata). "Repetir o último treino" traz para o plano os exercícios do treino anterior mais recente (ou de outro dos 5 últimos, por nome), com a mesma regra de limite e duplicado, sem copiar séries. Contratos: `docs/specs/treino-plano-antecipado.md` e `docs/specs/repetir-ultimo-treino.md`.
 - **Card novo:** abre com a categoria do último exercício salvo no dia (ou Peito se for o primeiro) e 3 séries.
 - **Preenchimento:** ao digitar na série 1, o valor é copiado para as séries abaixo que o usuário ainda não editou. Se o exercício já foi feito antes, as séries do último treino aparecem como placeholder.
 - **OK:** salva apenas as séries com reps > 0 e carga ≥ 0 preenchidas. Exige nome do exercício.
 - **RP de um exercício:** a série de maior carga; empate → mais reps; empate → a mais antiga.
 - **RP batido num dia:** a carga máxima do exercício naquele dia é estritamente maior que a de qualquer dia anterior (o primeiro registro de um exercício conta como RP).
+- **Aviso "Novo RP!" (só no cliente):** ao registrar uma série ou salvar o card, a série avisa se a carga é **estritamente maior** que todas as anteriores do exercício (dias anteriores e séries anteriores do mesmo dia) e essa maior carga é > 0. Empate, primeira vez do exercício e 0 kg não avisam; edições pelo Histórico e o sync também não. O flash mostra a progressão da categoria nos últimos 90 dias. Contrato: `docs/specs/aviso-novo-rp.md`.
+- **Progressão por categoria (calculada, nunca gravada; ADR-17):** para cada exercício com ao menos 2 sessões comparáveis no período, ganho = `ln(e1RM da última sessão / e1RM da primeira)` (Epley, séries de 1 a 12 reps e kg > 0), limitado a `±ln 1,5`; a categoria soma `ganho × peso`, onde o peso é a fração do volume (`Σ reps × kg`) do exercício entre os incluídos. Exibida em % (`100 × soma`, 1 casa) para 30 dias, 90 dias (padrão) ou Tudo. Contrato: `docs/specs/desempenho-categorias.md`.
+- **Edição retroativa (ADR-16):** o Histórico permite alterar reps e carga, apagar séries e apagar o exercício do dia, sempre por linhas `sets`; o treino nunca é apagado. Contrato: `docs/specs/editar-historico.md`.
 - **Carga:** kg, até 2 casas decimais. Exibição em pt-BR (`2,5`). Reps: inteiro de 1 a 999.
 
 ## 4. Stack
@@ -59,7 +64,7 @@ Uma tela de login e quatro telas principais ligadas por uma barra inferior fixa 
 | Login | Google Identity Services + google-auth | Sessão própria em cookie |
 | Dev local | Docker Compose + Makefile | Testes, lint e migrations também rodam em container (ADR-09); não roda em produção |
 | CI/CD | GitHub Actions + Vercel CLI | Testes → migrations → deploy |
-| Hospedagem | Vercel Hobby | Gratuito enquanto não for comercial |
+| Hospedagem | Vercel Hobby | Gratuito enquanto não for comercial. Função na região `gru1`, a mesma do Turso (ADR-13) |
 
 ## 5. Arquitetura
 
@@ -82,7 +87,7 @@ Celular (PWA)                     Vercel (1 projeto)              Serviços
 
 ## 6. Dados (resumo — detalhes em `docs/DATA_MODEL.md`)
 
-Tabelas `users`, `exercises`, `workouts`, `sets`. Uma série = uma linha. Nome do treino e RP são calculados. IDs de exercício e treino são UUIDv5 determinísticos (calculáveis offline sem colisão entre aparelhos); IDs de série são UUIDv4 do cliente. Exclusão lógica (`deleted_at`) em tudo que sincroniza.
+Tabelas `users`, `exercises`, `workouts`, `sets`. Uma série = uma linha. Nome do treino, RP e progressão por categoria são calculados. IDs de exercício e treino são UUIDv5 determinísticos (calculáveis offline sem colisão entre aparelhos); IDs de série são UUIDv4 do cliente. Exclusão lógica (`deleted_at`) em tudo que sincroniza.
 
 ## 7. API (resumo — detalhes em `docs/API.md`)
 
@@ -135,7 +140,7 @@ Gerado no celular a partir do Dexie (funciona offline) e também em `GET /api/v1
 - Cookies `Secure` em produção; CSRF mitigado por `SameSite=Lax` + exigência do header `X-Requested-With: treino` nas rotas que alteram dados.
 - Headers: `Content-Security-Policy` permitindo `accounts.google.com` para o GIS (no front, via `vercel.json`; a API usa `default-src 'none'`), `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options`, `X-Frame-Options` e HSTS (detalhes em `docs/API.md`).
 - `GET /me/export` entrega todos os dados do usuário em JSON (LGPD), inclusive linhas apagadas.
-- Logs sem e-mail, token ou corpo de requisição.
+- Logs sem e-mail, token ou corpo de requisição. A linha de telemetria por requisição (`request method= path= status= db_stmts= db_ms= total_ms= user_id=`) só leva o `user_id` interno (ADR-13; `docs/DEPLOY.md` §7).
 
 ## 12. Riscos
 
@@ -146,12 +151,12 @@ Gerado no celular a partir do Dexie (funciona offline) e também em `GET /api/v1
 | Login do Google em previews | Previews sem login | Alias fixo ou login de dev fora de produção |
 | Safari limpar armazenamento | Perder séries não enviadas | `storage.persist()`, sync a cada OK, contador de pendências visível |
 | Vercel Hobby não comercial | Migrar se cobrar | Plano Pro |
+| Função e banco em regiões diferentes | Cada chamada ao banco custa ~115 ms; sync lento | `regions: ["gru1"]` no `vercel.json`, igual ao Turso; conferir `X-Vercel-Id` (ADR-13) |
 
 ## 13. Pendências do produto
 
 - Política de privacidade e termos: autor e URL.
 - Halter: carga de um lado ou total? (MVP: o que o usuário digitar.)
-- Editar treinos antigos pelo Histórico (fora do MVP).
 - Gesto para apagar série/exercício (MVP: botão no modo de edição do card).
 
 ## 14. Critérios de aceite do MVP
