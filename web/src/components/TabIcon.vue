@@ -46,6 +46,9 @@ const paths: Record<TabIconName, string> = {
 }
 
 .tab-icon--raised {
+  /* Above the bar and its top border, so no line crosses the circle. */
+  position: relative;
+  z-index: 1;
   width: 56px;
   height: 56px;
   margin-top: -26px;

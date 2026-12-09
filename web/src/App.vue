@@ -50,7 +50,7 @@ const themeVars = {
     </div>
     <template v-else>
       <router-view />
-      <van-tabbar v-if="showTabbar" route :border="true" safe-area-inset-bottom aria-label="Navegação principal">
+      <van-tabbar v-if="showTabbar" route :border="false" safe-area-inset-bottom aria-label="Navegação principal">
         <van-tabbar-item
           v-for="tab in tabs"
           :key="tab.to"
@@ -78,6 +78,7 @@ const themeVars = {
   width: 100%;
   max-width: var(--app-max-width);
   margin: 0 auto;
+  /* Our own top border (Vant hairline off): it paints under the raised Treino button. */
   border-top: 1px solid var(--border);
   overflow: visible;
 }
