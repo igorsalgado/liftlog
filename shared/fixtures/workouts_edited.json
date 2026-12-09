@@ -11,7 +11,7 @@
       "date": "2026-12-07",
       "exercises": [
         { "name": "Puxada alta", "category": "costas", "sets": [[8, 50]] },
-        { "name": "Rosca direta", "category": "braco", "sets": [[12, 12.5], [10, 12.5]] },
+        { "name": "Rosca direta", "category": "biceps", "sets": [[12, 12.5], [10, 12.5]] },
         { "name": "Remada | máquina", "category": "costas", "sets": [[12, 35.25]] }
       ]
     }

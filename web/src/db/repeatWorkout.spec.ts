@@ -54,7 +54,7 @@ describe('listRepeatSources (A1.1)', () => {
     await seed('2026-12-01', [['Remada', 'costas']])
     const recent = await seed('2026-12-05', [
       ['Supino reto', 'peito'],
-      ['Rosca direta', 'braco'],
+      ['Rosca direta', 'biceps'],
     ])
     await db.exercises.update(exerciseId(USER, 'Rosca direta'), { category: 'ombro' })
 
@@ -69,7 +69,7 @@ describe('listRepeatSources (A1.1)', () => {
 
   it('skips deleted workouts and days without active sets', async () => {
     await seed('2026-12-01', [['Remada', 'costas']])
-    const emptied = await seed('2026-12-03', [['Agachamento', 'pernas', [[10, 50]]]])
+    const emptied = await seed('2026-12-03', [['Agachamento', 'quadriceps', [[10, 50]]]])
     const deleted = await seed('2026-12-04', [['Supino reto', 'peito']])
     const sets = await db.sets.where('workoutId').equals(emptied).toArray()
     await deleteSets(sets.map((s) => s.id))
@@ -83,15 +83,15 @@ describe('listRepeatSources (A1.1)', () => {
     await seed('2026-11-20', [['Supino reto', 'peito']])
     await seed('2026-11-25', [['Remada', 'costas']])
     await seed('2026-12-01', [['Supino inclinado', 'peito']]) // same title as 11-20
-    await seed('2026-12-03', [['Agachamento', 'pernas']])
-    await seed('2026-12-05', [['Rosca direta', 'braco']])
+    await seed('2026-12-03', [['Agachamento', 'quadriceps']])
+    await seed('2026-12-05', [['Rosca direta', 'biceps']])
     await seed('2026-11-10', [['Elevação lateral', 'ombro']])
     await seed('2026-11-01', [['Elevação frontal', 'ombro']]) // title already seen
 
     const found = await listRepeatSources(TODAY)
     expect(found.map((s) => [s.date, s.title])).toEqual([
-      ['2026-12-05', 'Treino de braço'],
-      ['2026-12-03', 'Treino de pernas'],
+      ['2026-12-05', 'Treino de bíceps'],
+      ['2026-12-03', 'Treino de quadríceps'],
       ['2026-12-01', 'Treino de peito'],
       ['2026-11-25', 'Treino de costas'],
       ['2026-11-10', 'Treino de ombro'],
@@ -138,7 +138,7 @@ describe('repeatWorkout (A1.2)', () => {
   it('copies name, current category and order, and touches nothing but `plan`', async () => {
     const source = await seed('2026-12-05', [
       ['Supino reto', 'peito'],
-      ['Rosca direta', 'braco'],
+      ['Rosca direta', 'biceps'],
       ['Remada', 'costas'],
     ])
     await db.exercises.update(exerciseId(USER, 'Remada'), { category: 'ombro' })
@@ -151,7 +151,7 @@ describe('repeatWorkout (A1.2)', () => {
     expect(result.skippedLimit).toBe(0)
     expect(result.added.map((p) => [p.id, p.name, p.category, p.exerciseOrder])).toEqual([
       [`${TODAY}:supino reto`, 'Supino reto', 'peito', 0],
-      [`${TODAY}:rosca direta`, 'Rosca direta', 'braco', 1],
+      [`${TODAY}:rosca direta`, 'Rosca direta', 'biceps', 1],
       [`${TODAY}:remada`, 'Remada', 'ombro', 2],
     ])
     expect(await listPlan(TODAY)).toEqual(result.added)
@@ -169,7 +169,7 @@ describe('repeatWorkout (A1.2)', () => {
     const source = await seed('2026-12-05', [
       ['Supino reto', 'peito'],
       ['Crucifixo', 'peito'],
-      ['Rosca direta', 'braco'],
+      ['Rosca direta', 'biceps'],
       ['Remada', 'costas'],
     ])
     await planExercise({ userId: USER, date: TODAY, name: 'SUPINO  reto', category: 'peito' })
@@ -217,7 +217,7 @@ describe('repeatWorkout (A1.2)', () => {
     )
     // 12 planned + 4 with sets = 16 of 20: only 4 of the 6 fit.
     for (let i = 0; i < 12; i++) {
-      await planExercise({ userId: USER, date: TODAY, name: `Plano ${i}`, category: 'braco' })
+      await planExercise({ userId: USER, date: TODAY, name: `Plano ${i}`, category: 'biceps' })
     }
     for (let i = 0; i < 4; i++) {
       await registerSet({
@@ -274,7 +274,7 @@ describe('repeatWorkout (A1.2)', () => {
 
     // Case set 2: the day is full.
     for (let i = 0; i < MAX_DAY_EXERCISES - 1; i++) {
-      await planExercise({ userId: USER, date: TODAY, name: `Extra ${i}`, category: 'braco' })
+      await planExercise({ userId: USER, date: TODAY, name: `Extra ${i}`, category: 'biceps' })
     }
     const other = await seed('2026-12-04', [['Remada', 'costas']])
     const limitedRepeat = await repeat(other)
@@ -306,7 +306,7 @@ describe('undoRepeat (A1.3)', () => {
     const source = await seed('2026-12-05', [
       ['Supino reto', 'peito'],
       ['Remada', 'costas'],
-      ['Rosca direta', 'braco'],
+      ['Rosca direta', 'biceps'],
     ])
     const { added } = await repeat(source)
     await registerSet({

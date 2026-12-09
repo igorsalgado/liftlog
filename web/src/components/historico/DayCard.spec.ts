@@ -11,7 +11,7 @@ vi.mock('vant', () => ({ showConfirmDialog: vi.fn() }))
 const confirmDialog = vi.mocked(showConfirmDialog)
 
 const SUPINO = { id: 'ex-supino', name: 'Supino reto', nameNorm: 'supino reto', category: 'peito' as const }
-const ROSCA = { id: 'ex-rosca', name: 'Rosca direta', nameNorm: 'rosca direta', category: 'braco' as const }
+const ROSCA = { id: 'ex-rosca', name: 'Rosca direta', nameNorm: 'rosca direta', category: 'biceps' as const }
 const SEED_AT = '2026-12-01T10:00:00.000Z'
 
 async function seed(withRosca: boolean) {

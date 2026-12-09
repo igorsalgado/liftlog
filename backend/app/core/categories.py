@@ -3,7 +3,17 @@
 Single source for the database CHECK constraint and, later, the API schemas.
 """
 
-CATEGORIES: tuple[str, ...] = ("braco", "ombro", "costas", "pernas", "peito")
+CATEGORIES: tuple[str, ...] = (
+    "biceps",
+    "triceps",
+    "ombro",
+    "costas",
+    "quadriceps",
+    "posterior",
+    "gluteos",
+    "panturrilhas",
+    "peito",
+)
 
 
 def categories_check_sql(column: str = "category") -> str:
@@ -13,9 +23,13 @@ def categories_check_sql(column: str = "category") -> str:
 
 # Display label of each category inside sentences (workout title): lowercase, with accent.
 CATEGORY_LABELS: dict[str, str] = {
-    "braco": "braço",
+    "biceps": "bíceps",
+    "triceps": "tríceps",
     "ombro": "ombro",
     "costas": "costas",
-    "pernas": "pernas",
+    "quadriceps": "quadríceps",
+    "posterior": "posterior de coxa",
+    "gluteos": "glúteos",
+    "panturrilhas": "panturrilhas",
     "peito": "peito",
 }

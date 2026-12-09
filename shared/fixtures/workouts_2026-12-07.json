@@ -1,5 +1,5 @@
 {
-  "description": "Treino real de 07/12/2026 (peito, ombro e braço). sets = [reps, kg] na ordem das séries.",
+  "description": "Treino real de 07/12/2026 (peito, ombro e tríceps). sets = [reps, kg] na ordem das séries.",
   "workouts": [
     {
       "date": "2026-12-07",
@@ -9,8 +9,8 @@
         { "name": "Crucifixo", "category": "peito", "sets": [[8, 45], [8, 50], [8, 50]] },
         { "name": "Elevação frontal", "category": "ombro", "sets": [[10, 10], [10, 10], [10, 12]] },
         { "name": "Elevação frontal polia", "category": "ombro", "sets": [[12, 14], [12, 14], [12, 14]] },
-        { "name": "Tríceps francês polia", "category": "braco", "sets": [[12, 41], [12, 36], [12, 36]] },
-        { "name": "Tríceps corda", "category": "braco", "sets": [[8, 36], [8, 36]] }
+        { "name": "Tríceps francês polia", "category": "triceps", "sets": [[12, 41], [12, 36], [12, 36]] },
+        { "name": "Tríceps corda", "category": "triceps", "sets": [[8, 36], [8, 36]] }
       ]
     }
   ]

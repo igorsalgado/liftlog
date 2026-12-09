@@ -20,7 +20,7 @@ async function seedLast() {
   await setMeta(USER_ID_META_KEY, USER)
   const rows = [
     ['Supino reto', 'peito'],
-    ['Rosca direta', 'braco'],
+    ['Rosca direta', 'biceps'],
   ] as const
   for (const [order, [name, category]] of rows.entries()) {
     await saveExercise({
@@ -59,7 +59,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
     const wrapper = await mountEmpty()
     await vi.waitFor(() => expect(wrapper.find('.repeat__title').exists()).toBe(true))
     expect(wrapper.get('.repeat__title').text()).toBe(`Repetir treino de ${label}`)
-    expect(wrapper.get('.repeat__subtitle').text()).toBe('Treino de peito e braço · 2 exercícios')
+    expect(wrapper.get('.repeat__subtitle').text()).toBe('Treino de peito e bíceps · 2 exercícios')
     const outbox = await db.outbox.count()
 
     await wrapper.get('.repeat__main').trigger('click')
@@ -100,7 +100,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
   it('when everything is already in the day, an info flash and nothing is added', async () => {
     await seedLast()
     await planExercise({ userId: USER, date: TODAY, name: 'Supino reto', category: 'peito' })
-    await planExercise({ userId: USER, date: TODAY, name: 'Rosca direta', category: 'braco' })
+    await planExercise({ userId: USER, date: TODAY, name: 'Rosca direta', category: 'biceps' })
     const wrapper = mount(TreinoView, { attachTo: document.body })
     await vi.waitFor(() => expect(wrapper.find('li[data-kind]').exists()).toBe(true))
     await wrapper.findAll('button').find((b) => b.text() === 'Planejar mais')!.trigger('click')

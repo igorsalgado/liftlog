@@ -25,9 +25,9 @@ test('flashes Novo RP! with the category progress, and stays quiet on ties', asy
   await seedWorkouts(page, [
     { daysAgo: 10, exercises: [{ name: 'Supino reto', category: 'peito', sets: [[10, 50]] }] },
     { daysAgo: 5, exercises: [{ name: 'Supino reto', category: 'peito', sets: [[10, 60]] }] },
-    { daysAgo: 14, exercises: [{ name: 'Agachamento livre', category: 'pernas', sets: [[10, 70]] }] },
-    { daysAgo: 7, exercises: [{ name: 'Agachamento livre', category: 'pernas', sets: [[10, 80]] }] },
-    { daysAgo: 3, exercises: [{ name: 'Rosca direta', category: 'braco', sets: [[10, 20]] }] },
+    { daysAgo: 14, exercises: [{ name: 'Agachamento livre', category: 'quadriceps', sets: [[10, 70]] }] },
+    { daysAgo: 7, exercises: [{ name: 'Agachamento livre', category: 'quadriceps', sets: [[10, 80]] }] },
+    { daysAgo: 3, exercises: [{ name: 'Rosca direta', category: 'biceps', sets: [[10, 20]] }] },
   ])
   await page.reload()
   await waitForSync(page)
@@ -36,7 +36,7 @@ test('flashes Novo RP! with the category progress, and stays quiet on ties', asy
 
   await planExercises(page, [
     { name: 'Supino reto', category: 'peito' },
-    { name: 'Rosca direta', category: 'braco' },
+    { name: 'Rosca direta', category: 'biceps' },
   ])
 
   // Path 1, set by set: 66 kg beats the previous best of 60 kg.
@@ -64,8 +64,8 @@ test('flashes Novo RP! with the category progress, and stays quiet on ties', asy
 
   // Path 2, the card: 90 kg beats 80 kg.
   await page.getByRole('button', { name: '+ Exercício' }).click()
-  await saveCard(page, { name: 'Agachamento livre', category: 'pernas', sets: [[10, 90]] })
-  await expect(flash(page)).toContainText('Novo RP! · Pernas +25,1% no período (90 dias)')
+  await saveCard(page, { name: 'Agachamento livre', category: 'quadriceps', sets: [[10, 90]] })
+  await expect(flash(page)).toContainText('Novo RP! · Quadríceps +25,1% no período (90 dias)')
   await expect(flash(page)).toContainText('Agachamento livre 90 kg (antes 80 kg)')
 
   // Reopening the card and saving without changes does not announce it again.
@@ -78,7 +78,7 @@ test('flashes Novo RP! with the category progress, and stays quiet on ties', asy
   await openTab(page, 'RP')
   const ranking = page.getByRole('list', { name: 'Progressão por categoria' })
   await expect(ranking.getByRole('listitem').filter({ hasText: 'Peito' })).toContainText('+27,8%')
-  await expect(ranking.getByRole('listitem').filter({ hasText: 'Pernas' })).toContainText('+25,1%')
+  await expect(ranking.getByRole('listitem').filter({ hasText: 'Quadríceps' })).toContainText('+25,1%')
 
   await openTab(page, 'Treino')
   await goOnline(context)

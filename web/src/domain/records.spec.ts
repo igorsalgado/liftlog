@@ -81,7 +81,7 @@ describe('personalRecords', () => {
 })
 
 describe('recordsByCategory', () => {
-  it('always has the five categories in order', () => {
+  it('always has every category in order', () => {
     const result = recordsByCategory([], new Map())
     expect(result.map((g) => g.category)).toEqual([...CATEGORIES])
     expect(result.every((g) => g.items.length === 0)).toBe(true)

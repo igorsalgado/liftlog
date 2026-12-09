@@ -7,7 +7,7 @@ import { CATEGORY_LABELS, type Category } from './categories'
 export const EMPTY_TITLE = 'Treino de hoje'
 
 /**
- * `"Treino de peito, ombro e braço"`.
+ * `"Treino de peito, ombro e bíceps"`.
  *
  * `categoriesInOrder` is one category per set (or per exercise), already sorted by
  * `exerciseOrder`, then `setNumber`. Repeated categories count once, at their first

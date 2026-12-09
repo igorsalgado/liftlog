@@ -43,7 +43,7 @@ describe('account-specific offline data', () => {
     const unverified = await addLegacyWorkout(previous, 'bob')
     await previous.plan.put({
       id: `${day}:rosca`, date: day, name: 'Rosca', nameNorm: 'rosca',
-      category: 'braco', exerciseOrder: 0, createdAt: updatedAt,
+      category: 'biceps', exerciseOrder: 0, createdAt: updatedAt,
     })
 
     previous.close()
@@ -79,7 +79,7 @@ describe('account-specific offline data', () => {
     await source.meta.put({ key: ACCOUNT_OWNER, value: owner })
     await source.plan.put({
       id: `${day}:rosca`, date: day, name: 'Rosca', nameNorm: 'rosca',
-      category: 'braco', exerciseOrder: 0, createdAt: updatedAt,
+      category: 'biceps', exerciseOrder: 0, createdAt: updatedAt,
     })
     source.close()
     await legacyDb.open()

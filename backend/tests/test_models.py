@@ -9,6 +9,7 @@ from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.exc import StatementError
 from sqlalchemy.orm import Session
 
+from app.core.categories import CATEGORIES
 from app.core.ids import exercise_id, workout_id
 from app.models import Exercise, User, Workout, WorkoutSet
 
@@ -132,7 +133,7 @@ def test_created_at_defaults_to_now_in_utc(migrated_engine: Engine) -> None:
     assert before <= created <= dt.datetime.now(dt.UTC)
 
 
-@pytest.mark.parametrize("category", ["braço", "", "PEITO", "perna"])
+@pytest.mark.parametrize("category", ["braco", "pernas", "core", "bíceps", "", "PEITO"])
 def test_check_rejects_invalid_category(migrated_engine: Engine, category: str) -> None:
     with rolled_back(migrated_engine) as session:
         user = make_user()
@@ -143,7 +144,7 @@ def test_check_rejects_invalid_category(migrated_engine: Engine, category: str) 
             session.flush()
 
 
-@pytest.mark.parametrize("category", ["braco", "ombro", "costas", "pernas", "peito"])
+@pytest.mark.parametrize("category", CATEGORIES)
 def test_check_accepts_valid_categories(migrated_engine: Engine, category: str) -> None:
     with rolled_back(migrated_engine) as session:
         user = make_user()

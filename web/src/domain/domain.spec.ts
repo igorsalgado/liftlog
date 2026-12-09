@@ -12,24 +12,33 @@ import { formatWeight, toCents } from '@/domain/weight'
 import { EMPTY_TITLE, workoutTitle } from '@/domain/workoutTitle'
 
 describe('categories', () => {
-  it('has the five slugs in the fixed order', () => {
-    expect(CATEGORIES).toEqual(['braco', 'ombro', 'costas', 'pernas', 'peito'])
+  it('has the nine slugs in the fixed order', () => {
+    expect(CATEGORIES).toEqual([
+      'biceps', 'triceps', 'ombro', 'costas', 'quadriceps', 'posterior', 'gluteos', 'panturrilhas', 'peito',
+    ])
   })
 
   it('labels keep the accent', () => {
     expect(CATEGORIES.map((c) => CATEGORY_LABELS[c])).toEqual([
-      'braço',
+      'bíceps',
+      'tríceps',
       'ombro',
       'costas',
-      'pernas',
+      'quadríceps',
+      'posterior de coxa',
+      'glúteos',
+      'panturrilhas',
       'peito',
     ])
-    expect(categoryTitle('braco')).toBe('Braço')
+    expect(categoryTitle('biceps')).toBe('Bíceps')
   })
 
   it('validates slugs', () => {
     expect(isCategory('peito')).toBe(true)
-    expect(isCategory('braço')).toBe(false)
+    expect(isCategory('braco')).toBe(false)
+    expect(isCategory('pernas')).toBe(false)
+    expect(isCategory('core')).toBe(false)
+    expect(isCategory('bíceps')).toBe(false)
     expect(isCategory('')).toBe(false)
   })
 })
@@ -38,11 +47,11 @@ describe('workoutTitle', () => {
   it.each<[Category[], string]>([
     [[], EMPTY_TITLE],
     [['peito'], 'Treino de peito'],
-    [['braco'], 'Treino de braço'],
+    [['biceps'], 'Treino de bíceps'],
     [['peito', 'ombro'], 'Treino de peito e ombro'],
-    [['peito', 'ombro', 'braco'], 'Treino de peito, ombro e braço'],
-    [['peito', 'peito', 'ombro', 'peito', 'braco', 'ombro'], 'Treino de peito, ombro e braço'],
-    [['costas', 'braco', 'pernas', 'ombro', 'peito'], 'Treino de costas, braço, pernas, ombro e peito'],
+    [['peito', 'ombro', 'biceps'], 'Treino de peito, ombro e bíceps'],
+    [['peito', 'peito', 'ombro', 'peito', 'biceps', 'ombro'], 'Treino de peito, ombro e bíceps'],
+    [['costas', 'biceps', 'quadriceps', 'ombro', 'peito'], 'Treino de costas, bíceps, quadríceps, ombro e peito'],
   ])('%j → %s', (categories, expected) => {
     expect(workoutTitle(categories)).toBe(expected)
   })

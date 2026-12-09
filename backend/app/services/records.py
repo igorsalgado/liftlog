@@ -79,7 +79,7 @@ def personal_records(facts: Iterable[SetFact]) -> dict[str, SetFact]:
 def records_by_category(
     facts: Iterable[SetFact], exercises: Mapping[str, ExerciseInfo]
 ) -> list[CategoryRecords]:
-    """Always the 5 categories in the fixed order; items by weight desc, reps desc, name.
+    """All categories in the fixed order; items by weight desc, reps desc, name.
 
     The category is the exercise's current one. Facts of unknown exercises are ignored.
     """

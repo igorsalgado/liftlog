@@ -17,7 +17,7 @@ import {
 const USER = 'u1'
 const DATE = '2026-12-08'
 
-const plan = (name: string, category: 'peito' | 'braco' = 'peito') =>
+const plan = (name: string, category: 'peito' | 'biceps' = 'peito') =>
   planExercise({ userId: USER, date: DATE, name, category })
 
 const outbox = async () => (await db.outbox.toArray()).map((e) => e.entity)
@@ -30,7 +30,7 @@ beforeEach(async () => {
 describe('planExercise', () => {
   it('adds in order, collapses spaces, and never touches outbox, exercises or workouts', async () => {
     await plan('  Supino   reto ')
-    await plan('Rosca direta', 'braco')
+    await plan('Rosca direta', 'biceps')
 
     const rows = await listPlan(DATE)
     expect(rows.map((r) => [r.id, r.name, r.exerciseOrder])).toEqual([

@@ -118,7 +118,7 @@ describe('sync engine (B-15)', () => {
           cursor: 'c1',
           has_more: true,
           changes: {
-            exercises: [{ id: 'ex-rosca', name: 'Rosca Direta', category: 'braco', updated_at: T0, deleted_at: null }],
+            exercises: [{ id: 'ex-rosca', name: 'Rosca Direta', category: 'biceps', updated_at: T0, deleted_at: null }],
             workouts: [{ id: 'wk-2026-12-06', date: '2026-12-06', updated_at: T0, deleted_at: null }],
             // s1 is older than the local row (kept), s2 newer (wins), s9 is new.
             sets: [set('s1', 99, T0), set('s2', 8, T2), set('s9', 15, T0, 'ex-rosca')],

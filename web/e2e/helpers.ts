@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { categoryTitle, type Category } from '../src/domain/categories'
 import { MOBILE } from './device'
 
-export type Category = 'peito' | 'ombro' | 'costas' | 'pernas' | 'braco'
+export type { Category } from '../src/domain/categories'
 
 export interface SeedExercise {
   name: string
@@ -15,14 +16,6 @@ export interface SeedWorkout {
   /** 0 = today. */
   daysAgo: number
   exercises: SeedExercise[]
-}
-
-const CATEGORY_LABEL: Record<Category, string> = {
-  peito: 'Peito',
-  ombro: 'Ombro',
-  costas: 'Costas',
-  pernas: 'Pernas',
-  braco: 'Braço',
 }
 
 // Modules of the app that the tests call from the page (served by the Vite dev server).
@@ -227,7 +220,7 @@ export const kgText = (kg: number): string => String(kg).replace('.', ',')
 export async function saveCard(page: Page, exercise: SeedExercise): Promise<void> {
   const card = page.getByRole('region', { name: 'Exercício atual' })
   await card.getByRole('combobox', { name: 'Exercício' }).fill(exercise.name)
-  await card.getByLabel('Categoria').selectOption({ label: CATEGORY_LABEL[exercise.category] })
+  await card.getByLabel('Categoria').selectOption({ label: categoryTitle(exercise.category) })
   const rows = card.getByRole('listitem')
   while ((await rows.count()) < exercise.sets.length) {
     await card.getByRole('button', { name: 'Mais uma série' }).click()
@@ -252,7 +245,7 @@ export async function planExercises(
   const planner = page.getByRole('form', { name: 'Adicionar exercícios' })
   for (const exercise of exercises) {
     await planner.getByRole('combobox', { name: 'Exercício' }).fill(exercise.name)
-    await planner.getByLabel('Categoria').selectOption({ label: CATEGORY_LABEL[exercise.category] })
+    await planner.getByLabel('Categoria').selectOption({ label: categoryTitle(exercise.category) })
     // Enter submits like the keyboard's "done"; the suggestion list may cover the button.
     await planner.getByRole('combobox', { name: 'Exercício' }).press('Enter')
     await expect(planner.getByRole('combobox', { name: 'Exercício' })).toHaveValue('')
