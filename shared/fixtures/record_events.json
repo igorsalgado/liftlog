@@ -1,0 +1,115 @@
+{
+  "description": "Deteccao de 'Novo RP!' (docs/features/aviso-novo-rp.md secao 3). Cada caso e a linha do tempo de UM exercicio: sets = [id, data, exerciseOrder, setNumber, kg]. 'classification' diz, para cada serie, 'first' (sem serie em dia anterior), 'new' (carga estritamente maior que toda serie anterior, com maximo anterior > 0, e previousKg = esse maximo) ou 'none'. A ordem da linha do tempo e (data, exerciseOrder, setNumber, id), nunca a ordem do array. 'added' compara antes/depois de um salvamento do card: series 'new' depois cujo (id, carga) nao era 'new' antes.",
+  "classification": [
+    {
+      "name": "first_session_is_baseline",
+      "sets": [["a1", "2026-12-01", 0, 1, 40], ["a2", "2026-12-01", 0, 2, 42.5], ["a3", "2026-12-01", 0, 3, 45]],
+      "expected": { "a1": { "kind": "first" }, "a2": { "kind": "first" }, "a3": { "kind": "first" } }
+    },
+    {
+      "name": "heavier_than_previous_day",
+      "sets": [["b1", "2026-12-01", 0, 1, 60], ["b2", "2026-12-05", 0, 1, 66]],
+      "expected": { "b1": { "kind": "first" }, "b2": { "kind": "new", "previousKg": 60 } }
+    },
+    {
+      "name": "tie_does_not_flash",
+      "sets": [["c1", "2026-12-01", 0, 1, 60], ["c2", "2026-12-05", 0, 1, 60]],
+      "expected": { "c1": { "kind": "first" }, "c2": { "kind": "none" } }
+    },
+    {
+      "name": "lighter_does_not_flash",
+      "sets": [["d1", "2026-12-01", 0, 1, 60], ["d2", "2026-12-05", 0, 1, 50]],
+      "expected": { "d1": { "kind": "first" }, "d2": { "kind": "none" } }
+    },
+    {
+      "name": "several_sets_in_one_day",
+      "sets": [
+        ["e1", "2026-12-01", 0, 1, 40],
+        ["e2", "2026-12-05", 0, 1, 42.5],
+        ["e3", "2026-12-05", 0, 2, 42.5],
+        ["e4", "2026-12-05", 0, 3, 45],
+        ["e5", "2026-12-05", 0, 4, 44]
+      ],
+      "expected": {
+        "e1": { "kind": "first" },
+        "e2": { "kind": "new", "previousKg": 40 },
+        "e3": { "kind": "none" },
+        "e4": { "kind": "new", "previousKg": 42.5 },
+        "e5": { "kind": "none" }
+      }
+    },
+    {
+      "name": "zero_kg_never_flashes",
+      "sets": [["f1", "2026-12-01", 0, 1, 0], ["f2", "2026-12-05", 0, 1, 0], ["f3", "2026-12-06", 0, 1, 0]],
+      "expected": { "f1": { "kind": "first" }, "f2": { "kind": "none" }, "f3": { "kind": "none" } }
+    },
+    {
+      "name": "zero_base_does_not_flash",
+      "sets": [["g1", "2026-12-01", 0, 1, 0], ["g2", "2026-12-05", 0, 1, 10]],
+      "expected": { "g1": { "kind": "first" }, "g2": { "kind": "none" } }
+    },
+    {
+      "name": "decimal_weights_compare_in_hundredths",
+      "sets": [["h1", "2026-12-01", 0, 1, 22.5], ["h2", "2026-12-05", 0, 1, 22.55], ["h3", "2026-12-06", 0, 1, 22.55]],
+      "expected": { "h1": { "kind": "first" }, "h2": { "kind": "new", "previousKg": 22.5 }, "h3": { "kind": "none" } }
+    },
+    {
+      "name": "two_slots_on_same_day_follow_exercise_order",
+      "sets": [
+        ["i1", "2026-12-01", 0, 1, 50],
+        ["i2", "2026-12-05", 0, 1, 52],
+        ["i3", "2026-12-05", 1, 1, 52],
+        ["i4", "2026-12-05", 1, 2, 54]
+      ],
+      "expected": {
+        "i1": { "kind": "first" },
+        "i2": { "kind": "new", "previousKg": 50 },
+        "i3": { "kind": "none" },
+        "i4": { "kind": "new", "previousKg": 52 }
+      }
+    },
+    {
+      "name": "first_day_after_a_later_one_is_still_baseline",
+      "sets": [["j1", "2026-12-05", 0, 1, 70], ["j2", "2026-12-01", 0, 1, 40]],
+      "expected": { "j1": { "kind": "new", "previousKg": 40 }, "j2": { "kind": "first" } }
+    }
+  ],
+  "added": [
+    {
+      "name": "new_heavier_set",
+      "before": [["k1", "2026-12-01", 0, 1, 60]],
+      "after": [["k1", "2026-12-01", 0, 1, 60], ["k2", "2026-12-05", 0, 1, 66]],
+      "expected": ["k2"]
+    },
+    {
+      "name": "reopen_and_save_without_changes",
+      "before": [["l1", "2026-12-01", 0, 1, 60], ["l2", "2026-12-05", 0, 1, 66]],
+      "after": [["l1", "2026-12-01", 0, 1, 60], ["l2", "2026-12-05", 0, 1, 66]],
+      "expected": []
+    },
+    {
+      "name": "raise_a_set_that_was_already_new",
+      "before": [["m1", "2026-12-01", 0, 1, 60], ["m2", "2026-12-05", 0, 1, 66]],
+      "after": [["m1", "2026-12-01", 0, 1, 60], ["m2", "2026-12-05", 0, 1, 70]],
+      "expected": ["m2"]
+    },
+    {
+      "name": "lower_a_new_set_to_a_tie",
+      "before": [["n1", "2026-12-01", 0, 1, 60], ["n2", "2026-12-05", 0, 1, 66]],
+      "after": [["n1", "2026-12-01", 0, 1, 60], ["n2", "2026-12-05", 0, 1, 60]],
+      "expected": []
+    },
+    {
+      "name": "first_session_save_adds_nothing",
+      "before": [],
+      "after": [["o1", "2026-12-05", 0, 1, 40], ["o2", "2026-12-05", 0, 2, 50]],
+      "expected": []
+    },
+    {
+      "name": "two_new_sets_in_one_save",
+      "before": [["p1", "2026-12-01", 0, 1, 40]],
+      "after": [["p1", "2026-12-01", 0, 1, 40], ["p2", "2026-12-05", 0, 1, 42.5], ["p3", "2026-12-05", 0, 2, 45]],
+      "expected": ["p2", "p3"]
+    }
+  ]
+}

@@ -162,3 +162,80 @@ describe('movePlanned, removePlanned and purgeStalePlan', () => {
     expect((await db.plan.toArray()).map((r) => r.name)).toEqual(['Hoje'])
   })
 })
+
+describe('registerSet.record ("Novo RP!", B-36/B-37)', () => {
+  const put = (date: string, kg: number, name = 'Supino reto', order = 0) =>
+    registerSet({
+      userId: USER,
+      date,
+      item: { exerciseOrder: order, name, category: 'peito' },
+      reps: 10,
+      weightKg: kg,
+    })
+
+  it('is null for the very first set and for later sets of the first session', async () => {
+    expect((await put('2026-12-01', 40)).record).toBeNull()
+    expect((await put('2026-12-01', 50)).record).toBeNull()
+  })
+
+  it('reports a set strictly heavier than every previous one, with the previous best', async () => {
+    await put('2026-12-01', 60)
+    const { record } = await put(DATE, 66)
+    expect(record).toEqual({
+      exerciseId: exerciseId(USER, 'Supino reto'),
+      exerciseName: 'Supino reto',
+      category: 'peito',
+      previousKg: 60,
+      newKg: 66,
+    })
+  })
+
+  it('is null on a tie, on a lighter set and on 0 kg', async () => {
+    await put('2026-12-01', 60)
+    expect((await put(DATE, 60)).record).toBeNull()
+    expect((await put(DATE, 50)).record).toBeNull()
+    expect((await put(DATE, 0)).record).toBeNull()
+  })
+
+  it('never flashes when the best previous load is 0 kg', async () => {
+    await put('2026-12-01', 0)
+    expect((await put(DATE, 10)).record).toBeNull()
+  })
+
+  it('flashes each set that beats the record seen so far, including today (D-N3)', async () => {
+    await put('2026-12-01', 40)
+    const shown: (number | null)[] = []
+    for (const kg of [42.5, 42.5, 45]) shown.push((await put(DATE, kg)).record?.newKg ?? null)
+    expect(shown).toEqual([42.5, null, 45])
+  })
+
+  it('ignores deleted sets and deleted workouts when looking for the previous record', async () => {
+    const heavy = await put('2026-11-20', 100)
+    await put('2026-12-01', 60)
+    await undoRegisterSet({ setId: heavy.setId })
+    expect((await put(DATE, 66)).record?.previousKg).toBe(60)
+
+    await db.workouts.update(workoutId(USER, '2026-12-01'), { deletedAt: '2026-12-02T00:00:00.000Z' })
+    expect((await put('2026-12-09', 67)).record?.previousKg).toBe(66)
+  })
+
+  it('only compares sets of the same exercise', async () => {
+    await put('2026-12-01', 100, 'Crucifixo', 1)
+    await put('2026-12-01', 40)
+    expect((await put(DATE, 45)).record?.previousKg).toBe(40)
+  })
+
+  it('flashes again when the set is undone and registered again', async () => {
+    await put('2026-12-01', 60)
+    const first = await put(DATE, 66)
+    await undoRegisterSet({ setId: first.setId })
+    expect((await put(DATE, 66)).record?.newKg).toBe(66)
+  })
+
+  it('queues only the set itself (no extra outbox rows for a record)', async () => {
+    await put('2026-12-01', 60)
+    await db.outbox.clear()
+    expect((await put(DATE, 66)).record).not.toBeNull()
+    expect(await outbox()).toEqual(['workouts', 'sets'])
+  })
+})

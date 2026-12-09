@@ -36,6 +36,7 @@ import type { DayExercise, DayView, ExerciseRecord, PlanRecord } from '@/db/type
 import { categoryTitle, type Category } from '@/domain/categories'
 import { exerciseId, newSetId, workoutId } from '@/domain/ids'
 import { normalize } from '@/domain/normalize'
+import { formatProgress } from '@/domain/performance'
 import { formatWeight } from '@/domain/weight'
 import { workoutTitle } from '@/domain/workoutTitle'
 
@@ -261,13 +262,6 @@ function toggle(key: string) {
   expandedKey.value = expandedKey.value === key ? null : key
 }
 
-function percentText(fraction: number): string {
-  const value = Math.abs(fraction * 100)
-    .toFixed(1)
-    .replace('.', ',')
-  return `${fraction < 0 ? '−' : '+'}${value}%`
-}
-
 /** "Novo RP!" flash; the category progress is read after the commit (null: no percentage). */
 async function flashRecord(record: NewRecordInfo, options: Parameters<typeof flash.record>[1]) {
   let progress: number | null
@@ -280,7 +274,7 @@ async function flashRecord(record: NewRecordInfo, options: Parameters<typeof fla
   flash.record(
     progress === null
       ? `Novo RP! · ${title}`
-      : `Novo RP! · ${title} ${percentText(progress)} no período (90 dias)`,
+      : `Novo RP! · ${title} ${formatProgress(progress)} no período (90 dias)`,
     {
       ...options,
       detail: `${record.exerciseName} ${formatWeight(record.newKg)} kg (antes ${formatWeight(record.previousKg)} kg)`,
