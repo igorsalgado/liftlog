@@ -3,7 +3,7 @@ import { Button as VanButton, Field as VanField, Skeleton as VanSkeleton } from 
 import 'vant/es/button/style'
 import 'vant/es/field/style'
 import 'vant/es/skeleton/style'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '@/config'
 import { loginErrorMessage, type LoginCredentials, useAuthStore } from '@/stores/auth'
@@ -71,12 +71,15 @@ async function setupGoogle() {
       callback: (response) => void submit({ credential: response.credential }),
     })
     gisState.value = 'ready'
+    // Measure after v-show reveals the container: a hidden one reports width 0.
+    await nextTick()
     if (googleButton.value) {
       gis.renderButton(googleButton.value, {
         theme: 'filled_black',
         size: 'large',
         text: 'signin_with',
-        width: Math.min(googleButton.value.clientWidth || 358, 400),
+        // GIS accepts 200 to 400 px; never wider than the card.
+        width: Math.max(200, Math.min(Math.floor(googleButton.value.clientWidth), 400)),
         locale: 'pt-BR',
       })
     }
@@ -209,6 +212,10 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   min-height: 44px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  /* The GIS iframe is a light document: matching its color scheme keeps its backdrop transparent. */
+  color-scheme: light;
 }
 
 .login__skeleton {
