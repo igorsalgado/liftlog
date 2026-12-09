@@ -126,7 +126,7 @@ async function save(): Promise<void> {
               :aria-invalid="row.repsError !== ''"
               @focus="onFocus"
               @input="onInput"
-            />
+            >
             <span class="editor__unit">reps</span>
           </label>
           <label class="editor__field">
@@ -138,7 +138,7 @@ async function save(): Promise<void> {
               :aria-invalid="row.weightError !== ''"
               @focus="onFocus"
               @input="onInput"
-            />
+            >
             <span class="editor__unit">kg</span>
           </label>
           <span v-if="row.id === recordId" class="editor__pr">
