@@ -1,6 +1,6 @@
 # Backlog de execução
 
-Execute na ordem. Um PR por tarefa (`feat/B-XX-descricao`). Cada tarefa só fecha quando cumpre os critérios dela e a definição de pronto do `AGENTS.md`. **[HUMANO]** = pare e peça ao dono.
+Execute na ordem. Um PR por tarefa (`feat/B-XX-descricao`). Cada tarefa só fecha quando cumpre os critérios dela e a definição de pronto do `AGENTS.md`. **[HUMANO]** = pare e peça ao dono. **Em andamento** marca tarefa já entregue cujos testes ainda estão sendo escritos.
 
 ## M0 — Fundação
 
@@ -91,7 +91,7 @@ Tela Login com GIS (`VITE_GOOGLE_CLIENT_ID`), store de auth, guarda de rotas, lo
 `vite-plugin-pwa`: manifest (nome, ícones 192/512/maskable, `display: standalone`, cores do tema), pré-cache do shell, fontes com stale-while-revalidate, sem cache de `/api`, aviso "Nova versão disponível".
 ✔ Lighthouse: instalável; abre em modo avião.
 
-**B-22 Teste ponta a ponta**
+**B-22 Teste ponta a ponta** — **Em andamento**
 Playwright em viewport de celular: login dev → registrar → modo offline → registrar → online → sync → histórico → export.
 ✔ Roda no CI.
 
@@ -137,5 +137,77 @@ Contrato completo (stories, actions, estados e critérios): `docs/specs/treino-p
 **B-33 Integração com a tab bar nova** (P) — `--tabbar-lift`, padding inferior e posição do flash em 360, 390 e 430 px.
 ✔ Nada coberto pelo botão central elevado.
 
-**B-34 Regressão e E2E offline** (M) — plano não altera export, histórico, RP nem título persistido; Playwright junto do B-22.
+**B-34 Regressão e E2E offline** (M) — **Em andamento**. Plano não altera export, histórico, RP nem título persistido; Playwright junto do B-22.
 ✔ US-6 e US-7 ponta a ponta.
+
+## M7 — Evolução da tela Treino, Histórico e RP
+
+Specs: `docs/specs/repetir-ultimo-treino.md`, `aviso-novo-rp.md`, `editar-historico.md`, `desempenho-categorias.md`. Decisões: ADR-16 e ADR-17 (a repetição e o aviso usam a ADR-12). Nenhuma mudança de API, schema ou migration. Dependências: B-35 → todas; B-36 → B-37; B-43 → B-44 e B-37 (só para o % no aviso); B-37 → B-42; B-38 → B-39 e B-40; B-41 → B-42; B-45 depende de B-22, B-37, B-39, B-42 e B-44.
+
+**B-35 Docs e ADRs** (P) — **Concluída**
+`DECISIONS.md` (ADR-13, 16 e 17), `docs/specs/` das cinco features, `CONTRACT.md` §1, §3 e §13, `UI_SPEC.md`, `DATA_MODEL.md`, `SYNC.md`, `DEPLOY.md` e `.env.example` (`SERVER_TIMING`). Sem mudança em `API.md` nem `EXPORT.md`.
+✔ Docs coerentes com o que foi entregue.
+
+**B-36 Domínio: classificação de novo RP** (M) — **Concluída**
+`domain/recordEvents.ts` (`classifyNewSet`, `newRecordSets`, `recordsAdded`), `exerciseEventFacts`, `shared/fixtures/record_events.json`.
+✔ Carga maior, empate (mesmo com mais reps), primeira sessão, 0 kg e vários no dia classificados corretamente; equivalência com `recordsBrokenOn` nas fixtures `workouts_multi.json` e `workouts_2026-12-07.json`.
+
+**B-37 "Novo RP!" nos dois caminhos, com o efeito na categoria** (M) — **Concluída**
+`registerSet` devolve `record`; `saveExerciseWithRecords`; `useFlash.record` e variante de `FlashMessage.vue`; `TreinoView` escolhe a mensagem e chama `categoryProgressFor`.
+✔ Flash "Novo RP! · {Categoria} +x,x% no período (90 dias)" com linha "{exercício} {kg} kg (antes {kg} kg)"; sem comparação, só "Novo RP! · {Categoria}"; empate, primeira vez e 0 kg não avisam; reabrir o card sem mudanças não avisa; Desfazer não deixa estado; classificação e gravação na mesma transação; nada extra na outbox; o % é igual ao da tela Desempenho.
+
+**B-38 Repositório de edição retroativa** (M) — **Concluída**
+`db/editSets.ts`: `updateExerciseSets`, `removeExerciseSets`, `restoreSets`, `bump`.
+✔ Só as séries alteradas vão para a outbox; `updatedAt` estritamente crescente com relógio fixo; renumeração após apagar a do meio; apagar tudo não toca `workouts`; restaurar devolve só as linhas reescritas; valores inválidos não gravam nada.
+
+**B-39 Editor de séries no card do dia do Histórico** (G) — **Concluída**
+`SetsEditor.vue`, `DayCard.vue`/`HistoricoView.vue`, confirmação com o `Dialog` do Vant, flash com Desfazer, troféu "RP atual".
+✔ Editar, apagar série, apagar exercício e esvaziar o dia conforme a spec; um exercício em edição por card de dia; título, subtítulo, RP e export refletem a edição.
+
+**B-40 Contrato de sync e export da edição** (M) — **Em andamento**
+Back: testes novos em `backend/tests/` (edição com `updated_at` maior atualiza e aparece em `/workouts`, `/records`, `/export`; edição antiga é ignorada; série apagada some; treino sem séries é omitido; renumeração aplicada). Front: teste que aplica a edição no Dexie e compara o export de 1, 3 e 7 dias e o RP com o estado equivalente. Sem rota nova, logo nada novo em `test_isolation.py`.
+✔ Verde nos dois lados.
+
+**B-41 `repeatWorkout` e consultas de origem** (M) — **Concluída**
+`db/repeatWorkout.ts`: `listRepeatSources`, `repeatWorkout`, `undoRepeat`.
+✔ Mesma ordem da origem; categoria atual; duplicados pulados; limite de 20; exercício em 2 slots entra uma vez; toque duplo idempotente; `undoRepeat` só remove vazios; nada na outbox.
+
+**B-42 UI "Repetir último treino" e seletor** (M) — **Concluída**
+Botão no estado vazio, "Outros treinos" em largura total abaixo dele, "Trazer do último treino" abaixo da barra do planner, flashes e Desfazer; origens carregadas a cada carga da tela.
+✔ US-1.1 a 1.6 da spec; Repetir em 1 toque no estado vazio; `TreinoPlan.spec.ts` e o fluxo do B-17 verdes.
+
+**B-43 Desempenho: domínio, fixture e consulta** (M) — **Concluída**
+`domain/performance.ts`, `db/performanceQueries.ts`, `categoryProgressFor`, `shared/fixtures/category_progress.json`.
+✔ Exemplo da spec (Pernas +4,9%, Peito +2,6%); exercício de uma sessão excluído; série > 12 reps só no volume; 0 kg; teto `±ln 1,5`; períodos 30/90/Tudo com limites inclusivos; categoria sem dado no fim; pesos iguais se o volume incluído for zero; 5 categorias sempre; < 100 ms para 20.000 séries.
+
+**B-44 Desempenho: seção na tela RP** (M) — **Concluída**
+`PerformanceSection.vue`, `PerformanceBar.vue`, tabela, "Como é calculado", `PeriodChips` generalizado, estados vazio e carregando, `RpView.vue`.
+✔ US-5.1 a 5.7 e 5.9; trocar o período reconsulta; sem dependência nova; `RpView.spec.ts` e o teste de chips do Histórico verdes.
+
+**B-45 E2E offline das features do M7** (M) — **Em andamento**
+Playwright junto do B-22: (a) repetir treino offline e registrar com "Novo RP!" pelos dois caminhos; (b) editar e apagar série no Histórico offline, sincronizar e conferir num segundo contexto; (c) ver o Desempenho mudar depois de registrar e de editar.
+✔ Os três cenários rodam no CI.
+
+## M8 — Latência do banco
+
+Spec: `docs/specs/latencia-banco.md`. Decisão: ADR-13. Ordem: B-55 → B-56 → B-57 → B-58 → B-59.
+
+**B-55 Função na região do banco** (P) — **Concluída**
+`"regions": ["gru1"]` no `vercel.json`; `DEPLOY.md` documenta que a região do Turso e a da função coincidem e como conferir o `X-Vercel-Id`.
+✔ `curl -sD- …/api/v1/health | grep -i x-vercel-id` mostra `gru1::gru1::…`.
+
+**B-56 Sem `pool_pre_ping` e com retry de leitura** (P) — **Concluída**
+`db.py` com `pool_pre_ping=False` e 1 retry só em leituras.
+✔ `/health` aquecido emite 1 instrução; teste do retry com driver que falha uma vez; nenhuma mudança de contrato.
+
+**B-57 Menos instruções por requisição** (G) — **Concluída**
+`services/sync.py` e rotas de leitura com menos consultas.
+✔ `/sync` só pull com 4 instruções (eram 7) e push pequeno com ~8 (eram ~16); testes de sync e isolamento e fixtures compartilhadas sem alteração.
+
+**B-58 Telemetria de latência** (M) — **Concluída**
+Middleware com `db_stmts`, `db_ms` e `total_ms`; log `request method= path= status= db_stmts= db_ms= total_ms= user_id=`; `Server-Timing` fora de produção ou com `SERVER_TIMING=true`.
+✔ Linha de log sem corpo, e-mail ou token; header ausente em produção por padrão.
+
+**B-59 Partida a frio** (M) — **Concluída**
+Import tardio de `google-auth`. `PRAGMA foreign_keys` só em escrita foi avaliado e **não** foi feito (ADR-13).
+✔ Testes de FK e cascata verdes; `make lint test` verde.
