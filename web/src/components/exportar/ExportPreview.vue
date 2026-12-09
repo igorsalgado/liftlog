@@ -24,6 +24,11 @@ defineProps<{ period: string; filename: string; markdown: string }>()
 </template>
 
 <style scoped>
+/* Grid item: without this, the longest Markdown line widens the whole page instead of scrolling. */
+.preview {
+  min-width: 0;
+}
+
 .preview__meta {
   display: flex;
   flex-wrap: wrap;
