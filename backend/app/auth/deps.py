@@ -11,6 +11,7 @@ from app.auth.google import GoogleIdentity, verify_google_token
 from app.auth.session import COOKIE_NAME, read_session_token
 from app.config import Settings, get_settings
 from app.core.errors import ApiError
+from app.core.telemetry import set_user_id
 from app.db import get_session
 from app.models import User
 
@@ -31,6 +32,7 @@ def current_user(
     user = db.get(User, user_id)
     if user is None:  # account deleted after the cookie was issued
         raise ApiError(401, "not_authenticated", "Não autenticado.")
+    set_user_id(user.id)
     return user
 
 

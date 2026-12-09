@@ -12,6 +12,7 @@ from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.core.telemetry import install_statement_counter
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,7 @@ def create_db_engine(settings: Settings) -> Engine:
         pool_pre_ping=True,
     )
     event.listen(engine, "connect", enable_foreign_keys)
+    install_statement_counter(engine)
     return engine
 
 
