@@ -270,7 +270,7 @@ function percentText(fraction: number): string {
 
 /** "Novo RP!" flash; the category progress is read after the commit (null: no percentage). */
 async function flashRecord(record: NewRecordInfo, options: Parameters<typeof flash.record>[1]) {
-  let progress: number | null = null
+  let progress: number | null
   try {
     progress = await categoryProgressFor(record.category, { days: 90 })
   } catch {

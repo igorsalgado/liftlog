@@ -26,8 +26,6 @@ const pencils = new Map<number, HTMLElement>()
 const title = computed(() => dayTitle(props.day))
 const subtitle = computed(() => daySubtitle(props.day))
 const panelId = computed(() => `day-${props.day.workout.id}`)
-const editingItem = (order: number): DayExercise | undefined =>
-  props.day.exercises.find((e) => e.exerciseOrder === order)
 
 /** `2026-12-07` -> `07/12`. */
 const shortDay = computed(() => `${props.day.workout.date.slice(8, 10)}/${props.day.workout.date.slice(5, 7)}`)
