@@ -1,0 +1,19 @@
+{
+  "description": "workouts_multi.json depois de editar o Historico: 03/12 Puxada alta com a 2a serie corrigida (10x47,5) e a 3a apagada, Rosca direta apagada; 05/12 sem nenhuma serie (o treino segue existindo, mas some); 07/12 Puxada alta sem a 1a serie (a 2a vira a 1a). Os testes do back aplicam essas edicoes via /sync sobre workouts_multi.json e comparam com este estado carregado direto.",
+  "workouts": [
+    {
+      "date": "2026-12-03",
+      "exercises": [
+        { "name": "Puxada alta", "category": "costas", "sets": [[12, 40], [10, 47.5]] }
+      ]
+    },
+    {
+      "date": "2026-12-07",
+      "exercises": [
+        { "name": "Puxada alta", "category": "costas", "sets": [[8, 50]] },
+        { "name": "Rosca direta", "category": "braco", "sets": [[12, 12.5], [10, 12.5]] },
+        { "name": "Remada | máquina", "category": "costas", "sets": [[12, 35.25]] }
+      ]
+    }
+  ]
+}
