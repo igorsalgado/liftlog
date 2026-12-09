@@ -71,8 +71,9 @@ Mapear para Vant via `ConfigProvider` (`theme="dark"` + `theme-vars`), ex.: `--v
 
 - Chips: 7 dias (padrão) · 30 dias · Tudo (`PeriodChips`, configurável por `options`; o Desempenho usa 30 · 90 · Tudo).
 - Lista de cards por dia (mais recente primeiro): título = nome do treino; subtítulo "Seg, 07 dez · 7 exercícios · 20 séries"; chevron.
+- A lista começa com até 24 dias. **Carregar mais treinos** abre a próxima página quando há dias anteriores no período.
 - Expandido: um item por exercício com nome, linha de séries e **lápis** (44 px, `aria-label="Editar séries de Supino reto"`).
-- Vazio: "Nenhum treino nesse período."
+- Um aparelho novo mostra "Sincronizando seus treinos…" enquanto o primeiro pull está em andamento e o período está vazio. Depois, o estado sem resultados mostra "Nenhum treino nesse período."
 - Dados: Dexie (funciona offline).
 - **Editor de séries (ADR-16, `docs/specs/editar-historico.md`):** o lápis troca a linha de séries do exercício por um `<fieldset>` com `<legend>` do exercício. Uma linha por série: número, reps (`inputmode="numeric"`), kg (`inputmode="decimal"`) e ✕ (`aria-label="Remover série 2"`). Abaixo: "Apagar exercício deste dia", **Cancelar** e **Salvar** (desabilitado sem alteração).
   - **Um exercício em edição por vez, por card de dia**; abrir outro com alterações pendentes pergunta antes de descartar.

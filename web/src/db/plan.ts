@@ -4,6 +4,7 @@
 import { exerciseId as makeExerciseId, newSetId, workoutId as makeWorkoutId } from '@/domain/ids'
 import { normalize } from '@/domain/normalize'
 import { classifyNewSet } from '@/domain/recordEvents'
+import { toCents } from '@/domain/weight'
 import { db } from './dexie'
 import { exerciseEventFacts } from './recordEventsQueries'
 import type { NewRecordInfo } from './saveWithRecords'
@@ -20,6 +21,7 @@ export type PlanErrorCode =
   | 'invalid_reps'
   | 'invalid_weight'
   | 'set_limit'
+  | 'slot_changed'
 
 /** Business-rule failure; the UI maps `code` to the pt-BR message. */
 export class PlanError extends Error {
@@ -196,12 +198,25 @@ export async function registerSet(input: RegisterSetInput): Promise<RegisterSetR
   const nameNorm = normalize(name)
   const exerciseId = makeExerciseId(input.userId, name)
   const workoutId = makeWorkoutId(input.userId, input.date)
-  const { exerciseOrder, category } = input.item
+  const { category } = input.item
+  const plannedId = planId(input.date, nameNorm)
 
   return db.transaction('rw', [db.exercises, db.workouts, db.sets, db.outbox, db.plan], async () => {
-    const slot = (
+    let { exerciseOrder } = input.item
+    let slot = (
       await db.sets.where('[workoutId+exerciseOrder]').equals([workoutId, exerciseOrder]).toArray()
     ).filter(isActive)
+    if (slot.some((set) => set.exerciseId !== exerciseId)) {
+      const planned = await db.plan.get(plannedId)
+      if (!planned) throw new PlanError('slot_changed')
+      const current = await daySets(workoutId)
+      if (current.some((set) => set.exerciseId === exerciseId)) throw new PlanError('slot_changed')
+      if (new Set(current.map((set) => set.exerciseOrder)).size >= MAX_DAY_EXERCISES) {
+        throw new PlanError('day_limit')
+      }
+      exerciseOrder = await nextOrder(workoutId, input.date)
+      slot = []
+    }
     if (slot.length >= MAX_SETS_PER_EXERCISE) throw new PlanError('set_limit')
 
     const stored = await db.exercises.get(exerciseId)
@@ -236,7 +251,12 @@ export async function registerSet(input: RegisterSetInput): Promise<RegisterSetR
     })
     await enqueue('sets', [setId])
 
-    const history = await exerciseEventFacts(exerciseId)
+    // A set already in this slot precedes the new set. A tie rules out a new record.
+    const weightCents = toCents(weightKg)
+    const canBreakRecord = weightCents > 0 && !slot.some(
+      (set) => set.exerciseId === exerciseId && toCents(set.weightKg) >= weightCents,
+    )
+    const history = canBreakRecord ? await exerciseEventFacts(exerciseId) : []
     const fact = history.find((f) => f.id === setId)
     const verdict = fact ? classifyNewSet(history, fact) : undefined
     const record: NewRecordInfo | null =
@@ -252,7 +272,7 @@ export async function registerSet(input: RegisterSetInput): Promise<RegisterSetR
 
     let restorePlan: PlanRecord | undefined
     if (slot.length === 0) {
-      restorePlan = await db.plan.get(planId(input.date, nameNorm))
+      restorePlan = await db.plan.get(plannedId)
       if (restorePlan) await db.plan.delete(restorePlan.id)
     }
     return { setId, setNumber, record, ...(restorePlan ? { restorePlan } : {}) }

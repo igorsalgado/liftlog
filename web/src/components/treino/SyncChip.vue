@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{ pending: number; online: boolean }>()
+const props = defineProps<{ pending: number; online: boolean; initialPull?: boolean }>()
 
 const label = computed(() => {
   if (!props.online) return 'Offline'
+  if (props.initialPull) return 'Sincronizando seus treinos…'
   if (props.pending === 0) return 'Salvo'
   return props.pending === 1 ? '1 pendente' : `${props.pending} pendentes`
 })

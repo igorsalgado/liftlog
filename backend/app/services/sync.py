@@ -14,8 +14,10 @@ from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import func, insert, literal, select, union_all
+from sqlalchemy import and_, func, insert, literal, or_, select, union_all
+from sqlalchemy.engine import Row
 from sqlalchemy.orm import Session
+from sqlalchemy.sql import CompoundSelect
 
 from app.core.ids import exercise_id, normalize, workout_id
 from app.models import Exercise, Workout, WorkoutSet
@@ -32,6 +34,7 @@ _MICROSECOND = dt.timedelta(microseconds=1)
 
 _Model = Exercise | Workout | WorkoutSet
 _Row = TypeVar("_Row", bound=BaseModel)
+_PULL_MODELS = (Exercise, Workout, WorkoutSet)
 
 
 class BatchTooLarge(Exception):
@@ -377,73 +380,57 @@ class _Pulled:
     last_server_updated_at: dt.datetime
 
 
+def _pull_keys(
+    user_id: str, cursor: dt.datetime | None, *, after_tie: Row[Any] | None = None
+) -> CompoundSelect[Any]:
+    parts = []
+    for kind, model in enumerate(_PULL_MODELS):
+        stamp = model.server_updated_at
+        stmt = select(stamp.label("stamp"), literal(kind).label("kind"), model.id.label("id"))
+        stmt = stmt.where(model.user_id == user_id)
+        if after_tie is not None:
+            stmt = stmt.where(
+                stamp == after_tie.stamp,
+                or_(
+                    literal(kind) > after_tie.kind,
+                    and_(literal(kind) == after_tie.kind, model.id > after_tie.id),
+                ),
+            )
+        elif cursor is not None:
+            stmt = stmt.where(stamp > cursor)
+        parts.append(stmt)
+    return union_all(*parts).order_by("stamp", "kind", "id")
+
+
+def _pull_rows(session: Session, keys: CompoundSelect[Any], user_id: str) -> list[Row[Any]]:
+    # Sort and limit the keys first. The joins only materialize payloads for this page.
+    page = keys.subquery()
+    stmt = select(page.c.stamp, page.c.kind, page.c.id, Exercise, Workout, WorkoutSet).select_from(
+        page
+    )
+    for kind, model in enumerate(_PULL_MODELS):
+        stmt = stmt.outerjoin(
+            model, and_(page.c.kind == kind, model.id == page.c.id, model.user_id == user_id)
+        )
+    return list(session.execute(stmt.order_by(page.c.stamp, page.c.kind, page.c.id)))
+
+
 def _pull(session: Session, user_id: str, cursor: dt.datetime | None) -> _Pulled:
-    """User's rows with `server_updated_at > cursor`, at most `PULL_LIMIT` in total.
-
-    The cut never splits a group of rows sharing one timestamp: when the limit falls
-    inside a group, the whole group is sent (the page may exceed the limit). Otherwise
-    the next `> cursor` would skip the rest of the group.
-    """
-    models: tuple[Any, ...] = (Exercise, Workout, WorkoutSet)
-
-    def newer(model: Any) -> Any:
-        conditions = [model.user_id == user_id]
-        if cursor is not None:
-            conditions.append(model.server_updated_at > cursor)
-        return conditions
-
-    # One query per table (3 statements in the common case): the first PULL_LIMIT + 1 rows
-    # of each, in order. When the total fits in the limit that is already the whole answer.
-    fetched: dict[Any, list[Any]] = {
-        model: list(
-            session.scalars(
-                select(model)
-                .where(*newer(model))
-                .order_by(model.server_updated_at, model.id)
-                .limit(PULL_LIMIT + 1)
-            )
-        )
-        for model in models
-    }
-    stamps = sorted(row.server_updated_at for rows in fetched.values() for row in rows)
-    if len(stamps) <= PULL_LIMIT:
-        return _Pulled(
-            exercises=fetched[Exercise],
-            workouts=fetched[Workout],
-            sets=fetched[WorkoutSet],
-            has_more=False,
-            last_server_updated_at=dt.datetime.min.replace(tzinfo=dt.UTC),
-        )
-
-    # Over the limit: cut at the PULL_LIMIT-th timestamp, never splitting a group of rows
-    # that share it. A table whose fetch was itself truncated inside that group is reloaded
-    # up to the cut (rare); otherwise the fetched rows are filtered in memory.
-    cut = stamps[PULL_LIMIT - 1]
-    pages: dict[Any, list[Any]] = {}
-    has_more = False
-    for model, rows in fetched.items():
-        if len(rows) > PULL_LIMIT and rows[-1].server_updated_at <= cut:
-            pages[model] = list(
-                session.scalars(
-                    select(model)
-                    .where(*newer(model), model.server_updated_at <= cut)
-                    .order_by(model.server_updated_at, model.id)
-                )
-            )
-            has_more = has_more or (
-                session.scalar(
-                    select(model.id).where(*newer(model), model.server_updated_at > cut).limit(1)
-                )
-                is not None
-            )
-        else:
-            pages[model] = [row for row in rows if row.server_updated_at <= cut]
-            has_more = has_more or len(pages[model]) < len(rows)
+    rows = _pull_rows(session, _pull_keys(user_id, cursor).limit(PULL_LIMIT + 1), user_id)
+    has_more = len(rows) > PULL_LIMIT
+    if has_more:
+        extra = rows.pop()
+        if extra.stamp == rows[-1].stamp:
+            # A timestamp-only cursor cannot split an equal-stamp group. Finish just that
+            # group, and check whether any newer row exists before advertising another page.
+            rows.append(extra)
+            rows.extend(_pull_rows(session, _pull_keys(user_id, None, after_tie=extra), user_id))
+            has_more = session.scalar(_pull_keys(user_id, extra.stamp).limit(1)) is not None
 
     return _Pulled(
-        exercises=pages[Exercise],
-        workouts=pages[Workout],
-        sets=pages[WorkoutSet],
+        exercises=[row.Exercise for row in rows if row.Exercise is not None],
+        workouts=[row.Workout for row in rows if row.Workout is not None],
+        sets=[row.WorkoutSet for row in rows if row.WorkoutSet is not None],
         has_more=has_more,
-        last_server_updated_at=cut,
+        last_server_updated_at=rows[-1].stamp if rows else dt.datetime.min.replace(tzinfo=dt.UTC),
     )

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.deps import write_user
 from app.core.errors import ApiError
+from app.core.telemetry import set_sync_stats
 from app.db import get_session
 from app.models import User
 from app.models.types import utcnow
@@ -60,7 +61,13 @@ def sync(
             now=utcnow(),
         )
         db.commit()
-        return _to_response(result)
+        response = _to_response(result)
+        set_sync_stats(
+            len(body.changes.exercises) + len(body.changes.workouts) + len(body.changes.sets),
+            len(result.exercises) + len(result.workouts) + len(result.sets),
+            result.has_more,
+        )
+        return response
     except BatchTooLarge:
         raise ApiError(
             400,

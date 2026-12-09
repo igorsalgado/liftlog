@@ -5,6 +5,7 @@ import { type SyncRequest, type SyncResponse, syncRequestToApi, syncResponseFrom
 export const API_BASE = '/api/v1'
 export const CSRF_HEADER = 'X-Requested-With'
 export const CSRF_VALUE = 'treino'
+export const EXPECTED_USER_HEADER = 'X-Expected-User'
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
@@ -13,7 +14,13 @@ export class ApiError extends Error {
   readonly code: string
   readonly errors?: ApiErrorBody['errors']
 
-  constructor(status: number, code: string, detail: string, errors?: ApiErrorBody['errors']) {
+  constructor(
+    status: number,
+    code: string,
+    detail: string,
+    errors?: ApiErrorBody['errors'],
+    readonly retryAfterMs?: number,
+  ) {
     super(detail)
     this.name = 'ApiError'
     this.status = status
@@ -36,6 +43,7 @@ export interface RequestOptions {
   query?: Record<string, string | number | undefined>
   body?: unknown
   signal?: AbortSignal
+  expectedUser?: string
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -63,8 +71,15 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // Non-JSON error page (proxy, gateway): fall through to the generic error.
   }
-  if (isErrorBody(body)) return new ApiError(response.status, body.code, body.detail, body.errors)
-  return new ApiError(response.status, 'http_error', `Erro inesperado do servidor (${response.status}).`)
+  const retryAfter = response.headers.get('Retry-After')?.trim()
+  const retryAfterMs = retryAfter === undefined
+    ? undefined
+    : /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now()
+  const delay = retryAfterMs !== undefined && Number.isFinite(retryAfterMs)
+    ? Math.max(0, retryAfterMs)
+    : undefined
+  if (isErrorBody(body)) return new ApiError(response.status, body.code, body.detail, body.errors, delay)
+  return new ApiError(response.status, 'http_error', `Erro inesperado do servidor (${response.status}).`, undefined, delay)
 }
 
 /** Low-level request; returns the raw `Response` once it is `ok`. */
@@ -72,6 +87,7 @@ export async function request(path: string, options: RequestOptions = {}): Promi
   const method = (options.method ?? 'GET').toUpperCase()
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (!SAFE_METHODS.has(method)) headers[CSRF_HEADER] = CSRF_VALUE
+  if (options.expectedUser !== undefined) headers[EXPECTED_USER_HEADER] = options.expectedUser
   let body: string | undefined
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json'
@@ -111,11 +127,13 @@ export async function postSync(
   payload: SyncRequest,
   normalize: (name: string) => string,
   signal?: AbortSignal,
+  expectedUser?: string,
 ): Promise<SyncResponse> {
   const response = await requestJson<ApiSyncResponse>('/sync', {
     method: 'POST',
     body: syncRequestToApi(payload),
     signal,
+    expectedUser,
   })
   return syncResponseFromApi(response, normalize)
 }

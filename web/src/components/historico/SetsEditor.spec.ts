@@ -198,7 +198,7 @@ describe('SetsEditor: "RP atual" trophy', () => {
 
   it('marks the set that holds the personal record', async () => {
     const wrapper = await mountEditor('wk-1')
-    expect(trophies(wrapper)).toHaveLength(1)
+    await vi.waitFor(() => expect(trophies(wrapper)).toHaveLength(1))
     const line = trophies(wrapper)[0].element.closest('.editor__line') as HTMLElement
     expect(line.querySelector('.editor__number')?.textContent).toBe('3')
     expect(trophies(wrapper)[0].text()).toContain('RP atual')
@@ -220,6 +220,7 @@ describe('SetsEditor: "RP atual" trophy', () => {
       ['m-third', 8, 30],
     ])
     const wrapper = await mountEditor('wk-3')
+    await vi.waitFor(() => expect(trophies(wrapper)).toHaveLength(1))
     const marked = trophies(wrapper).map((t) =>
       (t.element.closest('.editor__line') as HTMLElement).querySelector('.editor__number')?.textContent,
     )
@@ -233,12 +234,13 @@ describe('SetsEditor: "RP atual" trophy', () => {
     expect(trophies(later)).toHaveLength(0)
     later.unmount()
     const earlier = await mountEditor('wk-1')
-    expect(trophies(earlier)).toHaveLength(1)
+    await vi.waitFor(() => expect(trophies(earlier)).toHaveLength(1))
     earlier.unmount()
   })
 
   it('hides the trophy while its set is marked as removed', async () => {
     const wrapper = await mountEditor('wk-1')
+    await vi.waitFor(() => expect(trophies(wrapper)).toHaveLength(1))
     await wrapper.get('button[aria-label="Remover série 3"]').trigger('click')
     expect(trophies(wrapper)).toHaveLength(0)
     wrapper.unmount()
@@ -249,7 +251,7 @@ describe('SetsEditor: "RP atual" trophy', () => {
     const item = await loadItem('wk-1')
     expect(item.sets).toHaveLength(2)
     const wrapper = mount(SetsEditor, { props: { item }, attachTo: document.body })
-    await flushPromises()
+    await vi.waitFor(() => expect(trophies(wrapper)).toHaveLength(1))
     const marked = trophies(wrapper).map((t) =>
       (t.element.closest('.editor__line') as HTMLElement).querySelector('.editor__number')?.textContent,
     )

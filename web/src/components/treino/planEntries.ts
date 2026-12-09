@@ -67,5 +67,7 @@ export function planErrorMessage(error: PlanError, name = ''): string {
       return 'Informe a carga em kg (0 a 999,99).'
     case 'set_limit':
       return 'Máximo de 10 séries neste exercício.'
+    case 'slot_changed':
+      return 'O treino mudou. Abra o exercício de novo para registrar a série.'
   }
 }

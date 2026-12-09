@@ -4,7 +4,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Request
+from fastapi import Cookie, Depends, Header, Request
 from sqlalchemy.orm import Session
 
 from app.auth.google import GoogleIdentity, verify_google_token
@@ -23,12 +23,22 @@ def get_google_verifier(settings: Annotated[Settings, Depends(get_settings)]) ->
     return partial(verify_google_token, client_id=settings.google_client_id)
 
 
-def current_user(
+def _session_user_id(
     settings: Annotated[Settings, Depends(get_settings)],
-    db: Annotated[Session, Depends(get_session)],
     token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
-) -> User:
+    x_expected_user: Annotated[str | None, Header()] = None,
+) -> str:
     user_id = read_session_token(token, settings)
+    # Tabs can share a cookie while keeping a different account in their in-memory state.
+    if x_expected_user is not None and x_expected_user != user_id:
+        raise ApiError(401, "not_authenticated", "Não autenticado.")
+    return user_id
+
+
+def current_user(
+    user_id: Annotated[str, Depends(_session_user_id)],
+    db: Annotated[Session, Depends(get_session)],
+) -> User:
     user = retry_read(db, lambda: db.get(User, user_id))
     if user is None:  # account deleted after the cookie was issued
         raise ApiError(401, "not_authenticated", "Não autenticado.")
@@ -38,14 +48,12 @@ def current_user(
 
 def throttle_writes(
     request: Request,
-    settings: Annotated[Settings, Depends(get_settings)],
-    token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
+    user_id: Annotated[str, Depends(_session_user_id)],
 ) -> None:
     """Counts one write request against the session user's budget (ADR-11).
 
     Runs before the user lookup, so a client over the limit does not reach the database.
     """
-    user_id = read_session_token(token, settings)
     retry_after = request.app.state.rate_limiter.hit(user_id)
     if retry_after is not None:
         raise ApiError(

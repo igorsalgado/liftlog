@@ -55,9 +55,12 @@ docker compose --profile e2e down --volumes --remove-orphans
 
 | Arquivo (`web/e2e/`) | Tarefa | O que cobre |
 | --- | --- | --- |
-| `offline-sync.spec.ts` | B-22 | Login dev, registrar, modo avião, registrar, voltar a rede, sync, histórico, export (texto exato e igual ao do servidor), segundo aparelho |
+| `offline-sync.spec.ts` | B-22 e ADR-18 | Registro offline e sync, histórico e export iguais ao servidor, segundo aparelho e teste de troca de conta com pendências locais |
 | `plan-offline.spec.ts` | B-34 | Plano offline (planejar, reordenar, remover) não muda export, histórico, RP, treino gravado nem o servidor; não gera pendência |
 | `repeat-workout.spec.ts` | B-45 | Repetir último treino offline, Desfazer, "Outros treinos", duplicados |
 | `new-record.spec.ts` | B-45 | "Novo RP!" com o % da categoria nos dois caminhos (série e OK do card), sem aviso em empate, primeira vez ou 0 kg |
 | `edit-history.spec.ts` | B-45 | Editar e apagar série no Histórico offline, Desfazer, confirmação, sync e segundo aparelho |
 | `performance.spec.ts` | B-45 | Ranking do Desempenho (exemplo do dono), chips de período, tabela, e o ranking mudando depois de registrar e de editar |
+| `loading-performance.spec.ts` | Carregamento offline | Treino local com 0 e 20.000 séries anteriores enquanto `/me` e o sync aguardam, registro em modo avião e atualização do Histórico aberto durante o primeiro pull |
+
+Os testes de carregamento anexam tempos em `loading-timings.json` ao relatório do Playwright. Use o mesmo navegador e ambiente para comparar execuções. Os testes verificam a ordem dos eventos e o resultado para a pessoa usuária. Os tempos de uma execução no Chromium emulado variam com o host e servem como diagnóstico.

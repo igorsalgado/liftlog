@@ -1,9 +1,9 @@
 /**
  * Adapter from the local Dexie rows to the input of `renderExport` (docs/EXPORT.md):
- * the workouts of the period and every active set up to `today` (the RP of a day needs
- * the earlier days). Works offline.
+ * Workouts in the period and active sets up to `today` for the exercises in those workouts.
+ * Earlier days provide the baseline for personal records. Works offline.
  */
-import { history, records } from '@/db/repositories'
+import { history, readRecordCandidates } from '@/db/repositories'
 import type { DayView } from '@/db/types'
 import type { SetFact } from '@/domain/records'
 import type { WorkoutView } from '@/domain/workouts'
@@ -36,23 +36,21 @@ export function toWorkoutView(day: DayView): WorkoutView {
 }
 
 export async function loadExportInput(today: string, days: ExportDays): Promise<ExportInput> {
-  const [period, candidates] = await Promise.all([
-    history({ from: periodStart(today, days), to: today }),
-    records(),
-  ])
-  const facts = candidates
-    .filter((c) => c.date <= today)
-    .map(
-      (c): SetFact => ({
-        id: c.setId,
-        exerciseId: c.exerciseId,
-        date: c.date,
-        // Dexie keeps no creation time; the set id breaks ties between equal sets of a day,
-        // which render the same text anyway.
-        createdAt: '',
-        reps: c.reps,
-        weightKg: c.weightKg,
-      }),
-    )
+  const period = await history({ from: periodStart(today, days), to: today })
+  if (period.length === 0) return { workouts: [], facts: [] }
+  const exerciseIds = new Set(period.flatMap((day) => day.exercises.map((slot) => slot.exercise.id)))
+  const facts: SetFact[] = []
+  for (const c of await readRecordCandidates([...exerciseIds])) {
+    if (c.date > today) continue
+    facts.push({
+      id: c.setId,
+      exerciseId: c.exerciseId,
+      date: c.date,
+      // Equal sets render the same text, so the set ID is enough for the final tie-break.
+      createdAt: '',
+      reps: c.reps,
+      weightKg: c.weightKg,
+    })
+  }
   return { workouts: period.map(toWorkoutView), facts }
 }

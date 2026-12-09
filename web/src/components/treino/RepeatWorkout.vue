@@ -8,12 +8,19 @@ const props = defineProps<{
   /** `empty`: day without items (subtitle + secondary buttons); `planner`: compact, under the bar. */
   variant: 'empty' | 'planner'
   busy: boolean
+  hasOthers?: boolean
+  loadOptions?: () => Promise<RepeatSource[]>
 }>()
 const emit = defineEmits<{ pick: [source: RepeatSource] }>()
 
 const picking = ref(false)
 const list = ref<HTMLUListElement | null>(null)
 const othersButton = ref<HTMLButtonElement | null>(null)
+const closeButton = ref<HTMLButtonElement | null>(null)
+const options = ref<RepeatSource[]>([])
+const loading = ref(false)
+const failed = ref(false)
+let request = 0
 
 const last = computed(() => props.sources[0])
 const dayLabel = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
@@ -23,12 +30,32 @@ const subtitle = computed(() =>
 )
 
 async function openPicker() {
+  const current = ++request
   picking.value = true
+  failed.value = false
+  options.value = props.sources
+  if (props.loadOptions) {
+    loading.value = true
+    await nextTick()
+    closeButton.value?.focus()
+    try {
+      const result = await props.loadOptions()
+      if (current !== request) return
+      options.value = result
+    } catch {
+      if (current !== request) return
+      failed.value = true
+    } finally {
+      if (current === request) loading.value = false
+    }
+  }
   await nextTick()
-  list.value?.querySelector<HTMLButtonElement>('button')?.focus()
+  if (current === request) list.value?.querySelector<HTMLButtonElement>('button')?.focus()
 }
 
 async function closePicker() {
+  request += 1
+  loading.value = false
   picking.value = false
   await nextTick()
   othersButton.value?.focus()
@@ -64,7 +91,7 @@ function choose(source: RepeatSource) {
     </button>
 
     <button
-      v-if="sources.length > 1 && !picking"
+      v-if="(hasOthers || sources.length > 1) && !picking"
       ref="othersButton"
       type="button"
       class="repeat__others"
@@ -75,8 +102,11 @@ function choose(source: RepeatSource) {
     </button>
 
     <div v-if="picking" class="repeat__picker" role="group" aria-label="Outros treinos" @keydown.esc="closePicker">
-      <ul ref="list" class="repeat__list">
-        <li v-for="source in sources" :key="source.workoutId">
+      <p v-if="loading" role="status">Carregando outros treinos…</p>
+      <p v-if="failed" role="alert">Não foi possível carregar outros treinos.</p>
+      <p v-if="!loading && !failed && options.length < 2" role="status">Nenhum outro treino distinto.</p>
+      <ul v-if="!loading" ref="list" class="repeat__list">
+        <li v-for="source in options" :key="source.workoutId">
           <button type="button" class="repeat__option" @click="choose(source)">
             <span class="repeat__option-title">{{ source.title }}</span>
             <span class="repeat__option-meta">
@@ -85,7 +115,7 @@ function choose(source: RepeatSource) {
           </button>
         </li>
       </ul>
-      <button type="button" class="repeat__close" @click="closePicker">Fechar</button>
+      <button ref="closeButton" type="button" class="repeat__close" @click="closePicker">Fechar</button>
     </div>
   </section>
 </template>

@@ -36,7 +36,7 @@
 
 **US-1.1 Repetir com um toque (estado vazio).**
 - Dado dia sem itens e ao menos um treino anterior, a tela mostra, além do card novo, o botão "Repetir treino de 05/12" com o subtítulo "Treino de peito, ombro e braço · 7 exercícios". "Planejar treino" continua disponível.
-- **"Outros treinos"** aparece como botão de **largura total, logo abaixo** do botão principal (só com 2 ou mais treinos distintos por nome).
+- **"Outros treinos"** aparece em **largura total, logo abaixo** do botão principal quando há outro treino anterior para consultar. A verificação de nomes distintos acontece ao abrir o seletor.
 - Ao tocar: os exercícios da origem entram em `plan` para hoje, na ordem relativa da origem (`exerciseOrder`), com nome e **categoria atual do exercício**; o card novo fecha; o primeiro item expande; o flash "7 exercícios adicionados ao plano." oferece Desfazer por 5 s; o título reflete as categorias.
 - Sem treino anterior, o botão não aparece.
 
@@ -50,7 +50,7 @@
 - Com o planner aberto, um botão separado **"Trazer do último treino"** aparece **abaixo da barra** do planner (`aria-label` com a origem). Itens existentes não mudam de posição; os novos entram no fim.
 - Com o planner fechado, o rodapé continua só com "+ Exercício" e "Planejar mais".
 
-**US-1.4 Outros treinos.** O botão abre uma lista inline (até 5) com nome, data e nº de exercícios do treino mais recente de cada nome. Tocar num item executa a mesma ação com aquela origem. Foco no primeiro item; `Esc` ou "Fechar" sai.
+**US-1.4 Outros treinos.** O botão carrega uma lista inline (até 5) com nome, data e nº de exercícios do treino mais recente de cada nome. Se só houver um título, o seletor informa que o último treino é a única opção. Tocar num item executa a mesma ação com aquela origem. Foco no primeiro item; `Esc` ou "Fechar" sai.
 
 **US-1.5 Desfazer (5 s).** Somem do plano as linhas que esta ação criou e que continuam sem séries. Se algum já ganhou séries, permanece e o flash diz "N exercícios já tinham séries e ficaram.".
 
@@ -63,7 +63,7 @@ Sem schema, API ou migration. Arquivo novo `web/src/db/repeatWorkout.ts`.
 - **`listRepeatSources(before, limit = 5)`** (leitura): percorre `workouts` pelo índice `date` em ordem decrescente a partir de `before`, ignora treino apagado ou sem séries ativas e para ao achar `limit` treinos distintos por nome do treino. Saída: `{ workoutId, date, title, exercises: { name, category, exerciseOrder }[] }[]`; `[0]` é o último treino.
 - **`repeatWorkout({ userId, date, sourceWorkoutId })`** (uma transação em `plan`, leitura de `sets`): lê os exercícios ativos da origem por `exerciseOrder`, deduplica por `nameNorm`, pula duplicados, respeita o limite de 20 e grava `PlanRecord` com `exerciseOrder` incremental. Devolve `{ added, skippedDuplicate, skippedLimit }`. Mesma regra de `planExercise` (um teste roda os dois contra os mesmos casos).
 - **`undoRepeat(added, userId)`**: remove as linhas que ainda existem e seguem sem séries; devolve quantas ficaram.
-- **Estado de UI:** as origens são carregadas **a cada carga da tela** (`load()` da `TreinoView`); os botões só renderizam se existir origem.
+- **Estado de UI:** a `TreinoView` carrega o último treino quando o atalho fica disponível. O seletor consulta as origens em lotes por data ao abrir.
 
 ## 6. Estados
 

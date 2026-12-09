@@ -4,6 +4,7 @@ Formato JSON, snake_case. Datas `YYYY-MM-DD`; timestamps UTC ISO 8601 com miliss
 
 ## Convenções
 
+- **Conta esperada:** rotas autenticadas aceitam `X-Expected-User: <id>`. Se a conta da sessão for diferente, retornam `401 not_authenticated` antes de acessar dados. O header apenas confirma a conta que o cliente espera e pode ser omitido por clientes antigos.
 - **Sessão:** cookie `session` (JWT HS256, `Max-Age` = `SESSION_DAYS`, padrão 30 dias, `HttpOnly`, `Secure` fora de `development`, `SameSite=Lax`, `Path=/api`). `JWT_SECRET` real é obrigatório em `preview` e `production` (o app não sobe sem ele); em `development`, vazio gera um segredo efêmero com aviso no log.
 - **Escrita:** rotas `POST`, `PUT`, `PATCH`, `DELETE` exigem o header `X-Requested-With: treino` (inclusive `/auth/*`). Sem ele, ou com outro valor → `403 csrf_header_missing`. A checagem roda antes da validação do corpo.
 - **Limite de escrita:** 60 requisições por minuto **por usuário** (`RATE_LIMIT_PER_MINUTE`), em janela deslizante, nas rotas de escrita que exigem sessão: `POST /sync` e `DELETE /me`. Passou do limite → `429 rate_limited` com o header `Retry-After: <segundos>` (inteiro, no mínimo 1); requisições recusadas não contam, então esperar esse tempo basta. A contagem é por usuário (vários aparelhos dividem a cota) e roda depois do CSRF e antes de qualquer consulta ao banco. Leituras (`GET`) e `/auth/*` não são limitadas: o login exige um ID token válido do Google, e limitar por IP atrás do proxy da Vercel não é confiável. **Limitação:** o contador vive na memória de cada instância (ADR-11), então o teto real é por instância; é proteção contra cliente em laço, não contra ataque.
@@ -63,6 +64,8 @@ Erros: `401 invalid_google_token`, `403 email_not_allowed`.
 Entrada: `{ "email": "dev@example.com" }`. Cria sessão sem Google: e-mail normalizado (trim e minúsculas), `google_sub = "dev:<email>"`, `name` = parte local do e-mail; `ALLOWED_EMAILS` vale igual ao Google. A rota **não é registrada** quando a flag é falsa (`404`). Permitida em `preview` (CONTRACT §8.7); proibida em produção (o app falha ao subir se `ENV=production` e a flag for verdadeira).
 
 ### `POST /auth/logout` → `204`, apaga o cookie. Funciona sem sessão; exige o header de CSRF como qualquer `POST`.
+
+Com `X-Expected-User`, uma sessão válida de outra conta recebe `401 not_authenticated` e o cookie fica ativo. Sessões ausentes ou inválidas continuam recebendo `204`.
 
 ### `GET /me` → `{ "id", "email", "name", "picture_url" }`
 

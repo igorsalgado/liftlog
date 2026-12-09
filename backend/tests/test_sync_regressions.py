@@ -1,8 +1,8 @@
-"""Regression tests for the `/sync` latency work (B-57 to B-59, docs/features/latencia-banco.md).
+"""Regression tests for the `/sync` latency work (docs/specs/latencia-banco.md).
 
 The sync service now writes with multi-row Core INSERTs, stamps the server clock without a
-query in the middle of a mutation, checks parent ownership with one UNION query and pages the
-pull from one `LIMIT PULL_LIMIT + 1` query per table. Each test pins one risk of that rewrite.
+query in the middle of a mutation, checks parent ownership with one UNION query and limits
+the pull globally before loading the selected rows. Each test pins one risk of that rewrite.
 """
 
 import datetime as dt
@@ -18,7 +18,7 @@ from conftest import FakeGoogle
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, func, insert, select
 from sqlalchemy.orm import Session
-from sync_rows import exercise_row, iso, routine, set_row, workout_row
+from sync_rows import exercise_row, iso, payload, routine, set_row, workout_row
 from test_sync import BASE, NOW, Device, new_user, result_ids, run, seed_rows, table
 
 from app.models import Exercise, Workout, WorkoutSet
@@ -558,6 +558,45 @@ def test_an_ignored_older_update_is_not_restamped(session: Session) -> None:
     assert session.get(WorkoutSet, one.id).reps == 10  # type: ignore[union-attr]
 
 
+def test_pull_keeps_a_final_timestamp_shared_by_all_entities(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sync_service, "PULL_LIMIT", 2)
+    user_id = new_user(session)
+    exercise, workout, sets = seed_rows(session, user_id, [BASE] * 3)
+
+    result = run(session, user_id)
+
+    assert not result.has_more
+    assert set(result_ids(result)) == {exercise.id, workout.id, *(row.id for row in sets)}
+
+
+def test_expected_account_mismatch_never_reads_or_persists_changes(
+    device: Device, make_device: Callable[..., Device]
+) -> None:
+    other = make_device("sub-bia", "bia@example.com")
+    exercise, workout, sets = routine(device.user_id, n_sets=1)
+    headers = {"X-Expected-User": other.user_id}
+    changes = payload(exercises=[exercise], workouts=[workout], sets=sets)
+
+    response = device.client.post("/api/v1/sync", headers=headers, json=changes)
+    assert response.status_code == 401
+    assert response.json()["code"] == "not_authenticated"
+    assert device.sync()["changes"] == {"exercises": [], "workouts": [], "sets": []}
+    assert device.client.get("/api/v1/me/export", headers=headers).status_code == 401
+    assert device.client.delete("/api/v1/me", headers=headers).status_code == 401
+    response = device.client.post("/api/v1/auth/logout", headers=headers)
+    assert response.status_code == 401
+    assert "set-cookie" not in response.headers
+    assert device.client.get("/api/v1/me").status_code == 200
+
+    response = device.client.post(
+        "/api/v1/sync", headers={"X-Expected-User": device.user_id}, json=changes
+    )
+    assert response.status_code == 200
+    assert response.json()["changes"]["sets"][0]["id"] == sets[0]["id"]
+
+
 def test_updates_over_a_clock_that_is_behind_still_move_forward_for_the_pull(
     session: Session,
 ) -> None:
@@ -587,13 +626,20 @@ def last_stmts(caplog: pytest.LogCaptureFixture, path: str) -> int:
     return counts[-1]
 
 
-def test_pull_only_sync_runs_exactly_four_statements(
+def test_pull_only_sync_runs_exactly_two_statements(
     device: Device, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="app.request")
-    device.sync()
-    # user lookup + one SELECT per table; no write, no max()/ownership query.
-    assert last_stmts(caplog, "/sync") == 4
+    # User lookup + one SELECT for the global page, even when all three entities exist.
+    exercise, workout, sets = routine(device.user_id, n_sets=3)
+    device.sync(exercises=[exercise], workouts=[workout], sets=sets)
+    response = device.sync()
+    assert {entity: len(rows) for entity, rows in response["changes"].items()} == {
+        "exercises": 1,
+        "workouts": 1,
+        "sets": 3,
+    }
+    assert last_stmts(caplog, "/sync") == 2
 
 
 def test_small_pushes_stay_within_their_statement_budget(

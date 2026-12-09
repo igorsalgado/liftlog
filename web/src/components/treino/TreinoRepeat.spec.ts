@@ -57,6 +57,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
   it('empty day: shows what will be copied, and one tap fills the plan with a flash and Desfazer', async () => {
     await seedLast()
     const wrapper = await mountEmpty()
+    await vi.waitFor(() => expect(wrapper.find('.repeat__title').exists()).toBe(true))
     expect(wrapper.get('.repeat__title').text()).toBe(`Repetir treino de ${label}`)
     expect(wrapper.get('.repeat__subtitle').text()).toBe('Treino de peito e braço · 2 exercícios')
     const outbox = await db.outbox.count()
@@ -89,7 +90,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
     expect(wrapper.find('.repeat').exists()).toBe(false) // footer only has "+ Exercício" and "Planejar mais"
 
     await wrapper.findAll('button').find((b) => b.text() === 'Planejar mais')!.trigger('click')
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('.repeat__main').exists()).toBe(true))
     await wrapper.get('.repeat__main').trigger('click')
     await vi.waitFor(() => expect(current()?.message).toBe('1 exercício adicionado. 1 já estava no treino.'))
     expect((await listPlan(TODAY)).map((p) => p.name)).toEqual(['Supino reto', 'Rosca direta'])
@@ -103,7 +104,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
     const wrapper = mount(TreinoView, { attachTo: document.body })
     await vi.waitFor(() => expect(wrapper.find('li[data-kind]').exists()).toBe(true))
     await wrapper.findAll('button').find((b) => b.text() === 'Planejar mais')!.trigger('click')
-    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('.repeat__main').exists()).toBe(true))
     await wrapper.get('.repeat__main').trigger('click')
     await vi.waitFor(() =>
       expect(current()?.message).toBe('Todos os exercícios desse treino já estão no treino de hoje.'),

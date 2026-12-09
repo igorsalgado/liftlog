@@ -244,8 +244,14 @@ def test_session_of_deleted_user_is_unauthenticated(
     assert response.json()["code"] == "not_authenticated"
 
 
-def test_logout_clears_cookie_even_without_session(api: TestClient) -> None:
-    response = api.post(LOGOUT)
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"X-Expected-User": "other"}, {"X-Expected-User": "other", "Cookie": "session=bad"}],
+)
+def test_logout_clears_cookie_even_without_session(
+    api: TestClient, headers: dict[str, str]
+) -> None:
+    response = api.post(LOGOUT, headers=headers)
     assert response.status_code == 204
     assert response.content == b""
     cookie = _set_cookie(response).lower()

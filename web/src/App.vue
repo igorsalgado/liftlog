@@ -9,9 +9,11 @@ import FlashMessage from '@/components/FlashMessage.vue'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
 import UpdatePrompt from '@/components/UpdatePrompt.vue'
 import { useSessionSync } from '@/composables/useSessionSync'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 useSessionSync()
 
 // Nothing protected renders until the first navigation (and its auth guard) has settled.
@@ -19,7 +21,10 @@ const ready = ref(false)
 void router.isReady().then(() => {
   ready.value = true
 })
-const showTabbar = computed(() => ready.value && route.matched.length > 0 && !route.meta.public)
+const canRenderRoute = computed(() =>
+  ready.value && (route.meta.public || !auth.checked || auth.isAuthenticated),
+)
+const showTabbar = computed(() => canRenderRoute.value && route.matched.length > 0 && !route.meta.public)
 
 const tabs: { to: string; label: string; icon: TabIconName; center?: boolean }[] = [
   { to: '/historico', label: 'Histórico', icon: 'history' },
@@ -45,7 +50,7 @@ const themeVars = {
 
 <template>
   <van-config-provider theme="dark" :theme-vars="themeVars">
-    <div v-if="!ready" class="splash" role="status" aria-label="Carregando">
+    <div v-if="!canRenderRoute" class="splash" role="status" aria-label="Carregando">
       <img src="/icon.svg" alt="" width="96" height="96">
     </div>
     <template v-else>

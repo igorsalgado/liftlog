@@ -82,8 +82,7 @@ describe('ExportarView', () => {
     const wrapper = await mountView()
     const option = wrapper.findAll('[role="radio"]').find((b) => b.text() === LABELS[days])
     await option!.trigger('click')
-    const preview = wrapper.find('[data-testid="export-preview"]')
-    await vi.waitFor(() => expect(preview.element.textContent).toBe(fixtureText(expected)))
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="export-preview"]').element.textContent).toBe(fixtureText(expected)))
     expect(wrapper.find('[data-testid="export-filename"]').text()).toBe(filename)
   })
 

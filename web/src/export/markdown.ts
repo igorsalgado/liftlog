@@ -5,7 +5,7 @@
  */
 import { CATEGORIES, CATEGORY_LABELS, capitalize, type Category } from '@/domain/categories'
 import { addDays, dayMonth, dayMonthYear, weekday } from '@/domain/dates'
-import { recordsBrokenOn, type SetFact } from '@/domain/records'
+import { recordsBrokenOnDays, type SetFact } from '@/domain/records'
 import { formatWeight, toCents } from '@/domain/weight'
 import { workoutTitle } from '@/domain/workoutTitle'
 import type { ExerciseView, WorkoutView } from '@/domain/workouts'
@@ -62,9 +62,8 @@ function topWeight(exercise: ExerciseView): number {
 
 /** Table + RP line of one day, and how many records the day broke. */
 function dayBlock(
-  day: string,
   exercises: readonly ExerciseView[],
-  facts: readonly SetFact[],
+  broken: ReadonlyMap<string, SetFact> | undefined,
 ): [string[], number] {
   const lines: string[] = [...TABLE_HEADER]
   for (const exercise of exercises) {
@@ -73,10 +72,9 @@ function dayBlock(
         `| ${formatSets(exercise)} | ${formatWeight(topWeight(exercise))} |`,
     )
   }
-  const broken = recordsBrokenOn(facts, day)
   const items: string[] = []
   for (const exercise of exercises) {
-    const best = broken.get(exercise.exerciseId)
+    const best = broken?.get(exercise.exerciseId)
     if (best !== undefined) {
       items.push(`${escape(exercise.name)} ${formatWeight(best.weightKg)} kg × ${best.reps}`)
     }
@@ -105,8 +103,7 @@ function exercisesByDay(
 
 /**
  * The Markdown of docs/EXPORT.md, LF line endings and one trailing newline.
- * `facts` must hold the whole active history up to `today` (the RP of a day needs the
- * earlier days); `workouts` only needs the period.
+ * `facts` holds active history up to `today` for exercises in the selected period.
  */
 export function renderExport(
   workouts: Iterable<WorkoutView>,
@@ -119,6 +116,7 @@ export function renderExport(
   }
   const start = periodStart(today, days)
   const byDay = exercisesByDay(workouts, start, today)
+  const recordsByDay = recordsBrokenOnDays(facts, [...byDay.keys()])
 
   if (days === 1) {
     const exercises = byDay.get(today)
@@ -134,7 +132,7 @@ export function renderExport(
         NO_WORKOUT_DAY,
       ])
     }
-    const [block] = dayBlock(today, exercises, facts)
+    const [block] = dayBlock(exercises, recordsByDay.get(today))
     const title = workoutTitle(exercises.map((e) => e.category))
     return lines([
       '---',
@@ -153,7 +151,7 @@ export function renderExport(
   let totalRecords = 0
   const body: string[] = []
   for (const [day, exercises] of byDay) {
-    const [block, records] = dayBlock(day, exercises, facts)
+    const [block, records] = dayBlock(exercises, recordsByDay.get(day))
     totalRecords += records
     for (const category of categoriesOf(exercises)) {
       dayCounts.set(category, (dayCounts.get(category) ?? 0) + 1)

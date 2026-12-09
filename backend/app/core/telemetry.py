@@ -23,6 +23,7 @@ class RequestStats:
     stmts: int = 0
     db_ms: float = 0.0
     user_id: str | None = None
+    sync: str = ""
 
 
 # The sync routes run in the threadpool with a copy of the context; the copy still points
@@ -38,6 +39,12 @@ def set_user_id(user_id: str) -> None:
     stats = _current.get()
     if stats is not None:
         stats.user_id = user_id
+
+
+def set_sync_stats(pushed: int, pulled: int, has_more: bool) -> None:
+    stats = _current.get()
+    if stats is not None:
+        stats.sync = f" sync_in={pushed} sync_out={pulled} sync_more={int(has_more)}"
 
 
 def install_statement_counter(engine: Engine) -> None:
@@ -99,7 +106,7 @@ class RequestStatsMiddleware:
             route = scope.get("route")
             logger.info(
                 "request method=%s path=%s status=%s db_stmts=%d db_ms=%.1f "
-                "total_ms=%.1f user_id=%s",
+                "total_ms=%.1f user_id=%s%s",
                 scope.get("method"),
                 getattr(route, "path", "unmatched"),
                 status,
@@ -107,4 +114,5 @@ class RequestStatsMiddleware:
                 stats.db_ms,
                 (time.perf_counter() - started) * 1000,
                 stats.user_id or "-",
+                stats.sync,
             )

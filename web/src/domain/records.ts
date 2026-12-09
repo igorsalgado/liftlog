@@ -114,24 +114,51 @@ export function recordsByCategory(
  * are ignored. Used by the Markdown export and the "RP batido" badge.
  */
 export function recordsBrokenOn(facts: Iterable<SetFact>, day: string): Map<string, SetFact> {
-  const dayBest = new Map<string, SetFact>()
+  return recordsBrokenOnDays(facts, [day]).get(day) ?? new Map()
+}
+
+/** Traverses the baseline once even when several days are requested. */
+export function recordsBrokenOnDays(
+  facts: Iterable<SetFact>,
+  days: readonly string[],
+): Map<string, Map<string, SetFact>> {
+  const broken = new Map<string, Map<string, SetFact>>()
+  if (days.length === 0) return broken
+  const requested = new Set(days)
+  const sorted = [...requested].sort()
+  const first = sorted[0]
+  const last = sorted[sorted.length - 1]
   const earlierMax = new Map<string, number>()
+  const bestByDate = new Map<string, Map<string, SetFact>>()
   for (const fact of facts) {
-    if (fact.date === day) {
-      const current = dayBest.get(fact.exerciseId)
-      if (current === undefined || compareKeys(dayBestKey(fact), dayBestKey(current)) < 0) {
-        dayBest.set(fact.exerciseId, fact)
-      }
-    } else if (fact.date < day) {
-      const cents = toCents(fact.weightKg)
+    if (fact.date < first) {
       const previous = earlierMax.get(fact.exerciseId)
+      const cents = toCents(fact.weightKg)
       if (previous === undefined || cents > previous) earlierMax.set(fact.exerciseId, cents)
+    } else if (fact.date <= last) {
+      let best = bestByDate.get(fact.date)
+      if (best === undefined) {
+        best = new Map()
+        bestByDate.set(fact.date, best)
+      }
+      const current = best.get(fact.exerciseId)
+      if (current === undefined || compareKeys(dayBestKey(fact), dayBestKey(current)) < 0) {
+        best.set(fact.exerciseId, fact)
+      }
     }
   }
-  const broken = new Map<string, SetFact>()
-  for (const [exerciseId, best] of dayBest) {
-    const previous = earlierMax.get(exerciseId)
-    if (previous === undefined || toCents(best.weightKg) > previous) broken.set(exerciseId, best)
+
+  for (const date of [...bestByDate.keys()].sort()) {
+    const records = new Map<string, SetFact>()
+    for (const [exerciseId, best] of bestByDate.get(date)!) {
+      const previous = earlierMax.get(exerciseId)
+      const cents = toCents(best.weightKg)
+      if (previous === undefined || cents > previous) {
+        earlierMax.set(exerciseId, cents)
+        if (requested.has(date)) records.set(exerciseId, best)
+      }
+    }
+    if (records.size > 0) broken.set(date, records)
   }
   return broken
 }

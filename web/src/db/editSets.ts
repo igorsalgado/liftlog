@@ -19,6 +19,7 @@ export interface UpdateExerciseSetsInput {
   exerciseOrder: number
   edits: SetEdit[]
   removeIds: string[]
+  expected?: readonly SetRecord[]
   /** Defaults to the current time. */
   now?: Timestamp
 }
@@ -61,6 +62,19 @@ const slotSets = async (workoutId: string, exerciseOrder: number): Promise<SetRe
     .filter(isActive)
     .sort((a, b) => a.setNumber - b.setNumber)
 
+export class SetsChangedError extends Error {}
+
+export function assertCurrentSets(active: SetRecord[], expected?: readonly SetRecord[]): void {
+  if (!expected) return
+  const byId = new Map(expected.map((set) => [set.id, set]))
+  if (active.length !== expected.length || active.some((set) => {
+    const original = byId.get(set.id)
+    return !original || set.updatedAt !== original.updatedAt || set.reps !== original.reps ||
+      set.weightKg !== original.weightKg || set.setNumber !== original.setNumber ||
+      set.exerciseId !== original.exerciseId
+  })) throw new SetsChangedError()
+}
+
 /**
  * Applies edits and removals to one exercise slot of a (past) day, renumbering the
  * remaining sets 1..n. Only the rows that changed are rewritten and queued. Invalid
@@ -74,6 +88,7 @@ export async function updateExerciseSets(input: UpdateExerciseSetsInput): Promis
 
   return db.transaction('rw', [db.sets, db.outbox], async () => {
     const active = await slotSets(input.workoutId, input.exerciseOrder)
+    assertCurrentSets(active, input.expected)
     const snapshot: SetRecord[] = []
     const rows: SetRecord[] = []
     let number = 0
@@ -103,9 +118,11 @@ export async function removeExerciseSets(
   workoutId: string,
   exerciseOrder: number,
   now: Timestamp = nowIso(),
+  expected?: readonly SetRecord[],
 ): Promise<SetRecord[]> {
   return db.transaction('rw', [db.sets, db.outbox], async () => {
     const active = await slotSets(workoutId, exerciseOrder)
+    assertCurrentSets(active, expected)
     const rows = active.map((s) => {
       const updatedAt = bump(s.updatedAt, now)
       return { ...s, updatedAt, deletedAt: updatedAt }

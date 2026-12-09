@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '@/router'
-import { useAuthStore } from '@/stores/auth'
+import { AUTH_USER_META_KEY, useAuthStore } from '@/stores/auth'
+import { legacyDb } from '@/db/dexie'
 import PerfilView from './PerfilView.vue'
 
 describe('PerfilView', () => {
@@ -16,7 +17,9 @@ describe('PerfilView', () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const auth = useAuthStore()
-    auth.user = { id: 'u1', email: 'ana@example.com', name: 'Ana Silva', picture_url: null }
+    const user = { id: 'u1', email: 'ana@example.com', name: 'Ana Silva', picture_url: null }
+    await legacyDb.profiles.put({ key: AUTH_USER_META_KEY, value: user })
+    expect(await auth.hydrate()).toBe(true)
     const router = createAppRouter(createMemoryHistory())
     await router.push('/perfil')
     await router.isReady()

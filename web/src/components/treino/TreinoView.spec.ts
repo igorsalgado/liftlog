@@ -103,4 +103,30 @@ describe('Treino screen (B-17 acceptance)', () => {
     expect(wrapper.get('h1').text()).toBe('Treino de costas')
     wrapper.unmount()
   })
+
+  it('keeps the new exercise draft when a pull fills its original slot', async () => {
+    const wrapper = await mountScreen()
+    await wrapper.get('input[role="combobox"]').setValue('Remada curvada')
+    await wrapper.get('select').setValue('costas')
+    await wrapper.findAll('.set__input')[0].setValue('8')
+    await wrapper.findAll('.set__input')[1].setValue('25')
+
+    await saveExercise({
+      exercise: {
+        id: exerciseId(USER, 'Supino reto'), name: 'Supino reto', nameNorm: 'supino reto', category: 'peito',
+      },
+      workout: { id: workoutId(USER, TODAY), date: TODAY },
+      exerciseOrder: 0,
+      sets: [{ id: 'pulled-set', setNumber: 1, reps: 12, weightKg: 20 }],
+    })
+    await vi.waitFor(() => expect(wrapper.get('.item__name').text()).toBe('Supino reto'))
+    expect(wrapper.get<HTMLInputElement>('input[role="combobox"]').element.value).toBe('Remada curvada')
+    await wrapper.get('.card__ok').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.item__name')).toHaveLength(2))
+    const day = await listDay(workoutId(USER, TODAY))
+    expect(day?.exercises.map((item) => [item.exerciseOrder, item.exercise.name])).toEqual([
+      [0, 'Supino reto'], [1, 'Remada curvada'],
+    ])
+    wrapper.unmount()
+  })
 })

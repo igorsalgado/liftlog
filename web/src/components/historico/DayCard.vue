@@ -6,6 +6,7 @@ import { useFlash } from '@/composables/useFlash'
 import {
   removeExerciseSets,
   restoreSets,
+  SetsChangedError,
   updateExerciseSets,
   type SetEdit,
 } from '@/db/editSets'
@@ -14,7 +15,7 @@ import SetsEditor from './SetsEditor.vue'
 import { dayTitle, daySubtitle, setsLine } from './format'
 
 const props = defineProps<{ day: DayView }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; editing: [active: boolean] }>()
 
 const flash = useFlash()
 const open = ref(false)
@@ -50,6 +51,7 @@ async function closeEditor(): Promise<void> {
   editing.value = null
   dirty.value = false
   saveError.value = ''
+  emit('editing', false)
   await nextTick()
   if (order !== null) pencils.get(order)?.focus()
 }
@@ -67,6 +69,7 @@ async function openEditor(order: number): Promise<void> {
   dirty.value = false
   saveError.value = ''
   editing.value = order
+  emit('editing', true)
 }
 
 const emptiesDay = (): boolean => props.day.exercises.length === 1
@@ -90,8 +93,10 @@ async function persist(
         },
       },
     })
-  } catch {
-    saveError.value = 'Não foi possível salvar. Tente de novo.'
+  } catch (error) {
+    saveError.value = error instanceof SetsChangedError
+      ? 'As séries mudaram durante a edição. Feche o editor e abra novamente para revisar os dados.'
+      : 'Não foi possível salvar. Tente de novo.'
   } finally {
     saving.value = false
   }
@@ -128,6 +133,7 @@ async function onSave(
         exerciseOrder: item.exerciseOrder,
         edits: payload.edits,
         removeIds: payload.removeIds,
+        expected: item.sets,
       }),
     message,
   )
@@ -137,7 +143,7 @@ async function onDeleteExercise(item: DayExercise): Promise<void> {
   if (!(await confirmRemoveAll(item))) return
   await persist(
     async () => ({
-      snapshot: await removeExerciseSets(props.day.workout.id, item.exerciseOrder),
+      snapshot: await removeExerciseSets(props.day.workout.id, item.exerciseOrder, undefined, item.sets),
       emptied: true,
     }),
     removedMessage(item),
