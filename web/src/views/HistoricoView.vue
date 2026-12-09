@@ -12,16 +12,16 @@ const days = ref<DayView[]>([])
 const loading = ref(true)
 
 let request = 0
-async function load(): Promise<void> {
+async function load(silent = false): Promise<void> {
   const current = ++request
-  loading.value = true
+  if (!silent) loading.value = true
   const result = await history({ from: periodFrom(period.value, localToday()) })
   if (current !== request) return
   days.value = result
   loading.value = false
 }
 
-watch(period, load, { immediate: true })
+watch(period, () => load(), { immediate: true })
 </script>
 
 <template>
@@ -30,7 +30,7 @@ watch(period, load, { immediate: true })
     <PeriodChips v-model="period" />
     <template v-if="!loading">
       <p v-if="days.length === 0" class="empty">Nenhum treino nesse período.</p>
-      <DayCard v-for="day in days" :key="day.workout.id" :day="day" />
+      <DayCard v-for="day in days" :key="day.workout.id" :day="day" @changed="load(true)" />
     </template>
   </main>
 </template>
