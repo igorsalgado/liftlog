@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Documentação local
+/docs/
+
 # Python
 __pycache__/
 *.py[cod]
