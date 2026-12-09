@@ -1,14 +1,155 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { DayView } from '@/db/types'
+import { computed, nextTick, ref } from 'vue'
+import { showConfirmDialog } from 'vant'
+import 'vant/es/dialog/style'
+import { useFlash } from '@/composables/useFlash'
+import {
+  removeExerciseSets,
+  restoreSets,
+  updateExerciseSets,
+  type SetEdit,
+} from '@/db/editSets'
+import type { DayExercise, DayView, SetRecord } from '@/db/types'
+import SetsEditor from './SetsEditor.vue'
 import { dayTitle, daySubtitle, setsLine } from './format'
 
 const props = defineProps<{ day: DayView }>()
+const emit = defineEmits<{ changed: [] }>()
 
+const flash = useFlash()
 const open = ref(false)
+const editing = ref<number | null>(null)
+const dirty = ref(false)
+const saving = ref(false)
+const saveError = ref('')
+const pencils = new Map<number, HTMLElement>()
 const title = computed(() => dayTitle(props.day))
 const subtitle = computed(() => daySubtitle(props.day))
 const panelId = computed(() => `day-${props.day.workout.id}`)
+const editingItem = (order: number): DayExercise | undefined =>
+  props.day.exercises.find((e) => e.exerciseOrder === order)
+
+/** `2026-12-07` -> `07/12`. */
+const shortDay = computed(() => `${props.day.workout.date.slice(8, 10)}/${props.day.workout.date.slice(5, 7)}`)
+
+async function confirm(title: string, message: string, confirmText: string): Promise<boolean> {
+  try {
+    await showConfirmDialog({
+      title,
+      message,
+      confirmButtonText: confirmText,
+      cancelButtonText: 'Cancelar',
+      confirmButtonColor: 'var(--danger)',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function closeEditor(): Promise<void> {
+  const order = editing.value
+  editing.value = null
+  dirty.value = false
+  saveError.value = ''
+  await nextTick()
+  if (order !== null) pencils.get(order)?.focus()
+}
+
+async function openEditor(order: number): Promise<void> {
+  if (editing.value === order) return
+  if (editing.value !== null && dirty.value) {
+    const discard = await confirm(
+      'Descartar alterações?',
+      'As alterações não salvas deste exercício serão perdidas.',
+      'Descartar',
+    )
+    if (!discard) return
+  }
+  dirty.value = false
+  saveError.value = ''
+  editing.value = order
+}
+
+const emptiesDay = (): boolean => props.day.exercises.length === 1
+
+async function persist(
+  run: () => Promise<{ snapshot: SetRecord[]; emptied: boolean }>,
+  message: string,
+): Promise<void> {
+  saving.value = true
+  saveError.value = ''
+  try {
+    const { snapshot } = await run()
+    await closeEditor()
+    emit('changed')
+    flash.success(message, {
+      action: {
+        label: 'Desfazer',
+        run: async () => {
+          await restoreSets(snapshot)
+          emit('changed')
+        },
+      },
+    })
+  } catch {
+    saveError.value = 'Não foi possível salvar. Tente de novo.'
+  } finally {
+    saving.value = false
+  }
+}
+
+async function confirmRemoveAll(item: DayExercise): Promise<boolean> {
+  const count = item.sets.length
+  const lines = [`${count === 1 ? 'A 1 série será removida' : `As ${count} séries serão removidas`}.`]
+  if (emptiesDay()) lines.push(`O treino de ${shortDay.value} deixará de aparecer no Histórico.`)
+  return confirm(`Apagar ${item.exercise.name} de ${shortDay.value}?`, lines.join(' '), 'Apagar')
+}
+
+function removedMessage(item: DayExercise): string {
+  return emptiesDay()
+    ? `Treino de ${shortDay.value} removido do histórico.`
+    : `${item.exercise.name} removido de ${shortDay.value}.`
+}
+
+async function onSave(
+  item: DayExercise,
+  payload: { edits: SetEdit[]; removeIds: string[] },
+): Promise<void> {
+  const removesAll = payload.removeIds.length >= item.sets.length
+  if (removesAll && !(await confirmRemoveAll(item))) return
+  const message = removesAll
+    ? removedMessage(item)
+    : payload.removeIds.length > 0
+      ? 'Série removida.'
+      : `Séries de ${item.exercise.name} atualizadas.`
+  await persist(
+    () =>
+      updateExerciseSets({
+        workoutId: props.day.workout.id,
+        exerciseOrder: item.exerciseOrder,
+        edits: payload.edits,
+        removeIds: payload.removeIds,
+      }),
+    message,
+  )
+}
+
+async function onDeleteExercise(item: DayExercise): Promise<void> {
+  if (!(await confirmRemoveAll(item))) return
+  await persist(
+    async () => ({
+      snapshot: await removeExerciseSets(props.day.workout.id, item.exerciseOrder),
+      emptied: true,
+    }),
+    removedMessage(item),
+  )
+}
+
+function setPencil(order: number, el: unknown): void {
+  if (el instanceof HTMLElement) pencils.set(order, el)
+  else pencils.delete(order)
+}
 </script>
 
 <template>
@@ -37,8 +178,39 @@ const panelId = computed(() => `day-${props.day.workout.id}`)
     </button>
     <ul v-if="open" :id="panelId" class="day__exercises">
       <li v-for="item in day.exercises" :key="item.exerciseOrder" class="day__exercise">
-        <span class="day__name">{{ item.exercise.name }}</span>
-        <span class="day__sets">{{ setsLine(item.sets) }}</span>
+        <SetsEditor
+          v-if="editing === item.exerciseOrder"
+          :item="item"
+          :saving="saving"
+          :save-error="saveError"
+          @dirty-change="dirty = $event"
+          @cancel="closeEditor"
+          @save="onSave(item, $event)"
+          @delete-exercise="onDeleteExercise(item)"
+        />
+        <template v-else>
+          <div class="day__row">
+            <span class="day__name">{{ item.exercise.name }}</span>
+            <button
+              :ref="(el) => setPencil(item.exerciseOrder, el)"
+              type="button"
+              class="day__edit"
+              :aria-label="`Editar séries de ${item.exercise.name}`"
+              @click="openEditor(item.exerciseOrder)"
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path
+                  d="M4 20h4l10-10-4-4L4 16v4zM14 6l4 4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+          <span class="day__sets">{{ setsLine(item.sets) }}</span>
+        </template>
       </li>
     </ul>
   </article>
@@ -106,6 +278,28 @@ const panelId = computed(() => `day-${props.day.workout.id}`)
   gap: 2px;
   padding: 10px 0;
   border-top: 1px solid var(--border);
+}
+
+.day__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.day__edit {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -8px 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
 
 .day__name {
