@@ -1,13 +1,16 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string = HistoryPeriod">
+import { computed } from 'vue'
 import { PERIODS, type HistoryPeriod } from './format'
 
-const model = defineModel<HistoryPeriod>({ required: true })
+const props = defineProps<{ options?: ReadonlyArray<{ value: T; label: string }> }>()
+const model = defineModel<T>({ required: true })
+const items = computed(() => (props.options ?? PERIODS) as ReadonlyArray<{ value: T; label: string }>)
 </script>
 
 <template>
   <div class="chips" role="radiogroup" aria-label="Período">
     <button
-      v-for="period in PERIODS"
+      v-for="period in items"
       :key="period.value"
       type="button"
       role="radio"
