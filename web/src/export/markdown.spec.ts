@@ -7,6 +7,7 @@ import { FIXTURES_DIR, loadWorkoutsFixture, readFixtureBytes } from '@/testing/s
 const USER_ID = 'user-1'
 const SINGLE = 'workouts_2026-12-07.json'
 const MULTI = 'workouts_multi.json'
+const EDITED = 'workouts_edited.json'
 
 /** Same table as `CASES` in `backend/tests/test_export.py`. */
 const CASES: { exportName: string; workouts: string; today: string; days: ExportDays }[] = [
@@ -16,6 +17,9 @@ const CASES: { exportName: string; workouts: string; today: string; days: Export
   { exportName: 'export_multi_days7.md', workouts: MULTI, today: '2026-12-07', days: 7 },
   { exportName: 'export_multi_empty_day.md', workouts: MULTI, today: '2026-12-08', days: 1 },
   { exportName: 'export_multi_empty_period.md', workouts: MULTI, today: '2026-12-20', days: 3 },
+  // B-40: workouts_multi.json after editing the History (backend/tests/test_history_edit.py).
+  { exportName: 'export_edited_days3.md', workouts: EDITED, today: '2026-12-05', days: 3 },
+  { exportName: 'export_edited_days7.md', workouts: EDITED, today: '2026-12-07', days: 7 },
 ]
 
 describe('renderExport (shared/fixtures/export_*.md)', () => {

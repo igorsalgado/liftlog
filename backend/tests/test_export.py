@@ -23,6 +23,7 @@ from app.services.export_md import build_export, export_filename, format_weight,
 
 SINGLE = "workouts_2026-12-07.json"
 MULTI = "workouts_multi.json"
+EDITED = "workouts_edited.json"
 
 
 @dataclass(frozen=True)
@@ -40,8 +41,13 @@ CASES = [
     Case("export_multi_days7.md", MULTI, "2026-12-07", 7),
     Case("export_multi_empty_day.md", MULTI, "2026-12-08", 1),
     Case("export_multi_empty_period.md", MULTI, "2026-12-20", 3),
+    # B-40: `workouts_multi.json` after editing the History (see test_history_edit.py).
+    Case("export_edited_days3.md", EDITED, "2026-12-05", 3),
+    Case("export_edited_days7.md", EDITED, "2026-12-07", 7),
 ]
 CASE_IDS = [case.export for case in CASES]
+EDITED_CASES = [case for case in CASES if case.workouts == EDITED]
+EDITED_CASE_IDS = [case.export for case in EDITED_CASES]
 
 
 def expected_bytes(name: str) -> bytes:
