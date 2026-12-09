@@ -8,6 +8,7 @@ from app.core.csrf import require_csrf_header
 from app.core.errors import register_error_handlers
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.telemetry import RequestStatsMiddleware
 from app.routers import auth, exercises, export, health, me, records, sync, workouts
 
 API_PREFIX = "/api/v1"
@@ -38,6 +39,11 @@ def create_app(
         # Swagger UI (non-production only) loads its assets from a CDN and runs inline
         # scripts, which the API's `default-src 'none'` would block.
         csp_exempt_prefixes=(DOCS_PATH,) if expose_docs else (),
+    )
+    # Added last = outermost: `total` and the statement counter cover everything else.
+    app.add_middleware(
+        RequestStatsMiddleware,
+        server_timing=settings.env != "production" or settings.server_timing,
     )
 
     # CSRF header is enforced here for every router, so no route has to remember it.
