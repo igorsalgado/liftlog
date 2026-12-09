@@ -6,7 +6,7 @@
 
 PWA mobile-first, multiusuário, para registrar treinos de academia em poucos toques, consultar histórico e recordes pessoais (RP) e exportar o treino em Markdown para análise no Claude. Funciona offline. Login **somente** com Google.
 
-Leia nesta ordem antes de escrever código:
+A pasta `docs/` fica no workspace local. Consulte o README, o código e os testes em um clone novo. Quando tiver a documentação local, leia os documentos nesta ordem antes de escrever código:
 
 1. `docs/CONTRACT.md` — escopo, regras de negócio, stack e decisões (fonte da verdade)
 2. `docs/BACKLOG.md` — a ordem de execução, tarefa por tarefa

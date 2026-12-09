@@ -6,15 +6,6 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 
 **Produção:** https://meu-liftlog.vercel.app
 
-<p align="center">
-  <img src="docs/images/treino.jpg" alt="Tela Treino com os exercícios do dia" width="200">
-  <img src="docs/images/rp.jpg" alt="Tela RP com o ranking de desempenho por categoria" width="200">
-</p>
-<p align="center">
-  <img src="docs/images/historico.jpg" alt="Tela Histórico com um treino aberto" width="200">
-  <img src="docs/images/exportar.jpg" alt="Tela Exportar com a prévia do Markdown" width="200">
-</p>
-
 ## Funcionalidades
 
 - **Treino:** registra série a série (reps × kg), com a carga da série anterior já preenchida. Dá para planejar os exercícios do dia antes de começar e repetir o último treino com um toque.
@@ -94,13 +85,13 @@ web/
     stores/          Pinia
     views/           as telas (Treino, Histórico, RP, Exportar, Perfil, Login)
 shared/fixtures/     casos que front e back precisam reproduzir
-docs/                contrato, backlog e especificações
+docs/                contrato, backlog e especificações no workspace local
 .github/workflows/   CI e deploy
 ```
 
 ## Documentação
 
-Comece por `AGENTS.md`, depois `docs/CONTRACT.md` (fonte da verdade) e `docs/BACKLOG.md` (ordem de execução).
+Comece por `AGENTS.md`. Em um workspace com a documentação local, consulte também `docs/CONTRACT.md` (fonte da verdade) e `docs/BACKLOG.md` (ordem de execução).
 
 | Documento | Conteúdo |
 | --- | --- |
@@ -116,7 +107,7 @@ Comece por `AGENTS.md`, depois `docs/CONTRACT.md` (fonte da verdade) e `docs/BAC
 
 ## Fixtures
 
-`shared/fixtures/export_*.md` são a saída esperada byte a byte, geradas por `docs/reference/export_reference.py`. O `.gitattributes` força LF; no Windows, compare sem `\r` ao rodar o script de referência pelo terminal.
+`shared/fixtures/export_*.md` guarda a saída esperada byte a byte. O script de referência fica em `docs/reference/export_reference.py` no workspace local. O `.gitattributes` força LF.
 
 ## Licença
 
