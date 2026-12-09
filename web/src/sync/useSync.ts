@@ -1,4 +1,5 @@
 import { storeToRefs } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 import { useSyncStore } from '@/stores/sync'
 
 /**
@@ -7,7 +8,8 @@ import { useSyncStore } from '@/stores/sync'
  */
 export function useSync() {
   const store = useSyncStore()
-  store.start()
+  const owner = useAuthStore().user?.id
+  if (owner) store.start(owner)
   const { pendingCount, status, lastSyncAt, rejectedCount, sessionExpired } = storeToRefs(store)
   return {
     pendingCount,

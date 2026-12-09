@@ -3,9 +3,8 @@ import 'fake-indexeddb/auto'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { db } from '@/db/dexie'
+import { legacyDb } from '@/db/dexie'
 import { AUTH_USER_META_KEY, useAuthStore } from '@/stores/auth'
-import { setMeta } from '@/db/repositories'
 import { installAuthGuard } from './index'
 
 const USER = { id: 'u1', email: 'a@b.c', name: 'A', picture_url: null }
@@ -39,12 +38,12 @@ function makeRouter() {
 describe('auth guard (optimistic start)', () => {
   beforeEach(async () => {
     setActivePinia(createPinia())
-    await Promise.all(db.tables.map((t) => t.clear()))
+    await legacyDb.profiles.clear()
   })
   afterEach(() => vi.unstubAllGlobals())
 
   it('renders at once from the remembered profile without waiting for /me', async () => {
-    await setMeta(AUTH_USER_META_KEY, USER)
+    await legacyDb.profiles.put({ key: AUTH_USER_META_KEY, value: USER })
     const fetchMock = mockMe(200, USER, 3000)
     const router = makeRouter()
     await router.push('/')
@@ -53,7 +52,7 @@ describe('auth guard (optimistic start)', () => {
   })
 
   it('sends the user to /login when the background /me answers 401', async () => {
-    await setMeta(AUTH_USER_META_KEY, USER)
+    await legacyDb.profiles.put({ key: AUTH_USER_META_KEY, value: USER })
     mockMe(401, { detail: 'x', code: 'not_authenticated' })
     const router = makeRouter()
     await router.push('/')
@@ -67,5 +66,15 @@ describe('auth guard (optimistic start)', () => {
     await router.push('/')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  it('keeps the local account available when /me has a temporary server failure', async () => {
+    await legacyDb.profiles.put({ key: AUTH_USER_META_KEY, value: USER })
+    mockMe(503)
+    const router = makeRouter()
+    await router.push('/')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(useAuthStore().user).toEqual(USER)
+    expect(router.currentRoute.value.path).toBe('/')
   })
 })

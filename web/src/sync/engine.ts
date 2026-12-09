@@ -3,8 +3,7 @@
 import type { Transaction } from 'dexie'
 import { ApiError, postSync } from '@/api/client'
 import type { LocalChanges, Rejected } from '@/api/mappers'
-import { db } from '@/db/dexie'
-import { getMeta, setMeta } from '@/db/repositories'
+import { db, type TreinoDB } from '@/db/dexie'
 import type { EntityName, OutboxEntry } from '@/db/types'
 import { normalize } from '@/domain/normalize'
 
@@ -13,6 +12,7 @@ export const BACKOFF_MS = [5_000, 15_000, 60_000] as const
 export const INTERVAL_MS = 60_000
 export const DEBOUNCE_MS = 1_000
 export const CURSOR_KEY = 'syncCursor'
+const SYNC_COMPLETE_KEY = 'syncComplete'
 
 export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'error'
 
@@ -21,8 +21,8 @@ export interface SyncState {
   pendingCount: number
   /** UTC ISO timestamp of the last successful sync. */
   lastSyncAt: string | null
+  initialPullPending: boolean
 }
-
 export type SyncEvent =
   | { type: 'state'; state: SyncState }
   /** `401` from the API: the outbox is kept; the auth layer (B-16) sends the user to /login. */
@@ -44,6 +44,8 @@ export interface SyncEngineOptions {
   backoffMs?: readonly number[]
   intervalMs?: number
   debounceMs?: number
+  database?: TreinoDB
+  ownerId?: string
 }
 
 type Trigger = 'write' | 'interval' | 'online' | 'visible' | 'retry' | 'manual'
@@ -61,29 +63,31 @@ function browserEnv(): SyncEnvironment {
 const key = (entity: EntityName, id: string) => `${entity}:${id}`
 
 /** Loads the current version of each queued row, deduped by entity + id. */
-async function loadRows(entries: OutboxEntry[]): Promise<LocalChanges> {
+async function loadRows(database: TreinoDB, entries: OutboxEntry[]): Promise<LocalChanges> {
   const changes: LocalChanges = { exercises: [], workouts: [], sets: [] }
   for (const entity of TABLES) {
     const ids = [...new Set(entries.filter((e) => e.entity === entity).map((e) => e.entityId))]
     if (ids.length === 0) continue
-    const rows = await db.table(entity).bulkGet(ids)
+    const rows = await database.table(entity).bulkGet(ids)
     ;(changes[entity] as unknown[]) = rows.filter((r) => r !== undefined)
   }
   return changes
 }
 
-/** LWW: a pulled row wins when `updatedAt >=` the local one. Pulled rows never enter the outbox. */
-async function applyChanges(changes: LocalChanges): Promise<void> {
+type ComparableRow = { id: string; updatedAt: string } & Record<string, unknown>
+
+/** Server wins ties with differing values. Identical echoes need no IndexedDB write. */
+async function applyChanges(database: TreinoDB, changes: LocalChanges): Promise<void> {
   for (const entity of TABLES) {
-    const incoming = changes[entity] as Array<{ id: string; updatedAt: string }>
+    const incoming = changes[entity] as unknown as ComparableRow[]
     if (incoming.length === 0) continue
-    const table = db.table(entity)
-    const local = (await table.bulkGet(incoming.map((r) => r.id))) as Array<
-      { updatedAt: string } | undefined
-    >
+    const table = database.table<ComparableRow, string>(entity)
+    const local = await table.bulkGet(incoming.map((r) => r.id))
     const winners = incoming.filter((row, i) => {
       const current = local[i]
-      return !current || row.updatedAt >= current.updatedAt
+      return !current || row.updatedAt > current.updatedAt || (
+        row.updatedAt === current.updatedAt && Object.entries(row).some(([field, value]) => current[field] !== value)
+      )
     })
     if (winners.length > 0) await table.bulkPut(winners)
   }
@@ -95,15 +99,21 @@ export class SyncEngine {
   private readonly backoffMs: readonly number[]
   private readonly intervalMs: number
   private readonly debounceMs: number
+  private readonly database: TreinoDB
+  private readonly ownerId?: string
 
   private readonly listeners = new Set<(event: SyncEvent) => void>()
-  private state: SyncState = { status: 'idle', pendingCount: 0, lastSyncAt: null }
+  private state: SyncState = { status: 'idle', pendingCount: 0, lastSyncAt: null, initialPullPending: false }
   private running: Promise<SyncOutcome> | null = null
+  private controller: AbortController | null = null
+  private applyTransaction: Transaction | null = null
   private rerun = false
   private failures = 0
   private started = false
+  private needsInitialPull = true
 
   private retryTimer: ReturnType<typeof setTimeout> | null = null
+  private retryNotBefore = 0
   private debounceTimer: ReturnType<typeof setTimeout> | null = null
   private intervalTimer: ReturnType<typeof setInterval> | null = null
 
@@ -113,6 +123,8 @@ export class SyncEngine {
     this.backoffMs = options.backoffMs ?? BACKOFF_MS
     this.intervalMs = options.intervalMs ?? INTERVAL_MS
     this.debounceMs = options.debounceMs ?? DEBOUNCE_MS
+    this.database = options.database ?? db
+    this.ownerId = options.ownerId
   }
 
   getState(): SyncState {
@@ -138,24 +150,25 @@ export class SyncEngine {
   }
 
   /** Distinct rows waiting in the outbox. */
-  async refreshPending(): Promise<number> {
-    const entries = await db.outbox.toArray()
+  async refreshPending(signal?: AbortSignal): Promise<number> {
+    const entries = await this.database.outbox.toArray()
     const count = new Set(entries.map((e) => key(e.entity, e.entityId))).size
-    if (count !== this.state.pendingCount) this.setState({ pendingCount: count })
+    if (!signal?.aborted && count !== this.state.pendingCount) this.setState({ pendingCount: count })
     return count
   }
 
   /**
    * Push + pull until the outbox is empty and the server has nothing more.
-   * Concurrent calls share the running pass (and schedule one more round after it).
+   * Concurrent pulls share the running pass. A new write can schedule a follow-up.
    */
   sync(): Promise<SyncOutcome> {
-    if (this.running) {
-      this.rerun = true
-      return this.running
-    }
-    this.running = this.run().finally(() => {
+    if (Date.now() < this.retryNotBefore) return Promise.resolve('skipped')
+    if (this.running) return this.running
+    const controller = new AbortController()
+    this.controller = controller
+    this.running = this.run(controller.signal).finally(() => {
       this.running = null
+      this.controller = null
       if (this.rerun) {
         this.rerun = false
         void this.trigger('manual')
@@ -169,68 +182,89 @@ export class SyncEngine {
     while (this.running) await this.running
   }
 
-  private async run(): Promise<SyncOutcome> {
+  private async run(signal: AbortSignal): Promise<SyncOutcome> {
     if (!this.isOnline()) {
-      this.setState({ status: 'offline' })
-      await this.refreshPending()
+      this.setState({ status: 'offline', initialPullPending: false })
+      await this.refreshPending(signal)
       return 'offline'
     }
-    this.setState({ status: 'syncing' })
+    this.setState({ status: 'syncing', initialPullPending: this.needsInitialPull })
+    const database = this.database
     try {
+      const [savedCursor, completed] = await database.meta.bulkGet([CURSOR_KEY, SYNC_COMPLETE_KEY])
+      if (signal.aborted) return 'skipped'
+      this.needsInitialPull = !savedCursor || completed?.value === false
+      this.setState({ initialPullPending: this.needsInitialPull })
       for (;;) {
-        const entries = await db.outbox.orderBy('seq').limit(this.batchSize).toArray()
-        const changes = await loadRows(entries)
-        const cursor = (await getMeta<string>(CURSOR_KEY)) ?? null
-        const response = await postSync({ cursor, changes }, normalize)
+        const entries = await database.outbox.orderBy('seq').limit(this.batchSize).toArray()
+        const changes = await loadRows(database, entries)
+        const cursor = ((await database.meta.get(CURSOR_KEY))?.value as string | undefined) ?? null
+        if (signal.aborted) return 'skipped'
+        const response = await postSync({ cursor, changes }, normalize, signal, this.ownerId)
+        if (signal.aborted) return 'skipped'
 
-        await db.transaction(
+        await database.transaction(
           'rw',
-          [db.exercises, db.workouts, db.sets, db.outbox, db.meta],
-          async () => {
-            await applyChanges(response.changes)
+          [database.exercises, database.workouts, database.sets, database.outbox, database.meta],
+          async (transaction) => {
+            if (signal.aborted) return
+            this.applyTransaction = transaction
+            await applyChanges(database, response.changes)
             // Only the seqs sent: rows edited again during the request keep a newer entry.
-            await db.outbox.bulkDelete(entries.map((e) => e.seq as number))
-            await setMeta(CURSOR_KEY, response.cursor)
+            if (entries.length) await database.outbox.bulkDelete(entries.map((e) => e.seq as number))
+            // Another tab may have advanced this opaquely ordered cursor since the request started.
+            const current = (await database.meta.get(CURSOR_KEY))?.value ?? null
+            if (current === cursor) {
+              await database.meta.put({ key: CURSOR_KEY, value: response.cursor })
+              if (this.state.initialPullPending) {
+                await database.meta.put({ key: SYNC_COMPLETE_KEY, value: !response.hasMore })
+              }
+            }
           },
-        )
+        ).finally(() => { this.applyTransaction = null })
+        if (signal.aborted) return 'skipped'
 
         if (response.rejected.length > 0) {
           console.warn('[sync] linhas rejeitadas pelo servidor', response.rejected)
           this.emit({ type: 'rejected', rejected: response.rejected })
         }
 
-        const remaining = await db.outbox.count()
+        const remaining = await database.outbox.count()
+        if (signal.aborted) return 'skipped'
         if (remaining === 0 && !response.hasMore) break
       }
       this.failures = 0
       this.clearRetry()
-      this.setState({ status: 'idle', lastSyncAt: new Date().toISOString() })
+      this.needsInitialPull = false
+      this.setState({ status: 'idle', lastSyncAt: new Date().toISOString(), initialPullPending: false })
       return 'ok'
     } catch (error) {
-      return this.fail(error)
+      return signal.aborted ? 'skipped' : this.fail(error)
     } finally {
-      await this.refreshPending()
+      if (!signal.aborted) await this.refreshPending(signal)
     }
   }
 
   private fail(error: unknown): SyncOutcome {
     if (error instanceof ApiError && error.status === 401) {
       this.clearRetry()
-      this.setState({ status: 'error' })
+      this.setState({ status: 'error', initialPullPending: false })
       this.emit({ type: 'session-expired' })
       return 'unauthorized'
     }
     const network = error instanceof ApiError ? error.isNetwork : true
     if (!(error instanceof ApiError)) console.error('[sync] falha inesperada', error)
     this.failures += 1
-    this.scheduleRetry()
-    this.setState({ status: network ? 'offline' : 'error' })
+    this.scheduleRetry(error instanceof ApiError && error.status === 429 ? error.retryAfterMs : undefined)
+    this.setState({ status: network ? 'offline' : 'error', initialPullPending: false })
     return network ? 'offline' : 'error'
   }
 
-  private scheduleRetry(): void {
+  private scheduleRetry(retryAfterMs?: number): void {
     this.clearRetry()
-    const delay = this.backoffMs[Math.min(this.failures, this.backoffMs.length) - 1]
+    const backoff = this.backoffMs[Math.min(this.failures, this.backoffMs.length) - 1]
+    const delay = Math.max(backoff, retryAfterMs ?? 0)
+    if (retryAfterMs !== undefined) this.retryNotBefore = Date.now() + retryAfterMs
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null
       void this.trigger('retry')
@@ -240,6 +274,7 @@ export class SyncEngine {
   private clearRetry(): void {
     if (this.retryTimer) clearTimeout(this.retryTimer)
     this.retryTimer = null
+    this.retryNotBefore = 0
   }
 
   /**
@@ -247,12 +282,15 @@ export class SyncEngine {
    * `interval` wait while a backoff retry is pending.
    */
   async trigger(reason: Trigger): Promise<SyncOutcome> {
+    if (reason === 'interval' && this.env?.document?.visibilityState === 'hidden') return 'skipped'
+    if (Date.now() < this.retryNotBefore) return 'skipped'
     if ((reason === 'write' || reason === 'interval') && this.retryTimer) return 'skipped'
     if (reason === 'write' && !this.isOnline()) {
       await this.refreshPending()
       if (this.state.status !== 'offline') this.setState({ status: 'offline' })
       return 'offline'
     }
+    if (reason === 'write' && this.running) this.rerun = true
     return this.sync()
   }
 
@@ -268,6 +306,7 @@ export class SyncEngine {
 
   /** Debounced: refreshes the counter and syncs once the burst of writes settles. */
   private onLocalWrite(): void {
+    if (!this.started) return
     if (this.debounceTimer) clearTimeout(this.debounceTimer)
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null
@@ -282,19 +321,22 @@ export class SyncEngine {
     this.env?.window.addEventListener('online', this.onOnline)
     this.env?.window.addEventListener('offline', this.onOffline)
     this.env?.document?.addEventListener('visibilitychange', this.onVisibility)
-    db.outbox.hook('creating', this.onOutboxWrite)
+    this.database.outbox.hook('creating', this.onOutboxWrite)
     this.intervalTimer = setInterval(() => void this.trigger('interval'), this.intervalMs)
     void this.trigger('manual')
   }
 
   /** Detaches the triggers and clears every pending timer. */
   stop(): void {
+    this.rerun = false
+    this.controller?.abort()
+    if (this.applyTransaction?.active) this.applyTransaction.abort()
     if (this.started) {
       this.started = false
       this.env?.window.removeEventListener('online', this.onOnline)
       this.env?.window.removeEventListener('offline', this.onOffline)
       this.env?.document?.removeEventListener('visibilitychange', this.onVisibility)
-      db.outbox.hook('creating').unsubscribe(this.onOutboxWrite)
+      this.database.outbox.hook('creating').unsubscribe(this.onOutboxWrite)
     }
     if (this.intervalTimer) clearInterval(this.intervalTimer)
     if (this.debounceTimer) clearTimeout(this.debounceTimer)
@@ -303,6 +345,3 @@ export class SyncEngine {
     this.clearRetry()
   }
 }
-
-/** The app-wide engine (browser environment). */
-export const syncEngine = new SyncEngine()

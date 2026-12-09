@@ -55,9 +55,9 @@ watch(
   { immediate: true },
 )
 
-subAny = liveQuery(() => db.sets.filter((s) => s.deletedAt === null).count()).subscribe({
-  next: (count) => {
-    hasAnySet.value = count > 0
+subAny = liveQuery(() => db.sets.filter((s) => s.deletedAt === null).first()).subscribe({
+  next: (set) => {
+    hasAnySet.value = set !== undefined
   },
   error: () => {},
 })

@@ -71,7 +71,7 @@ describe('"Novo RP!" on the Treino screen (B-37)', () => {
     await vi.waitFor(() => expect(current()?.kind).toBe('record'))
 
     // Supino 60 -> 66 is the only comparable exercise of Peito: ln(1.1) = +9,5%.
-    expect(current()?.message).toBe('Novo RP! · Peito +9,5% no período (90 dias)')
+    await vi.waitFor(() => expect(current()?.message).toBe('Novo RP! · Peito +9,5% no período (90 dias)'))
     expect(current()?.detail).toBe('Supino reto 66 kg (antes 60 kg)')
     expect(current()?.action?.label).toBe('Desfazer')
     wrapper.unmount()
@@ -120,7 +120,7 @@ describe('"Novo RP!" on the Treino screen (B-37)', () => {
     const wrapper = await mountList()
     await registerFirst(wrapper, 'Supino reto', '10', '1,01')
     await vi.waitFor(() => expect(current()?.kind).toBe('record'))
-    expect(current()?.message).toBe(`Novo RP! · Peito ${formatProgress(0.00004)} no período (90 dias)`)
+    await vi.waitFor(() => expect(current()?.message).toBe(`Novo RP! · Peito ${formatProgress(0.00004)} no período (90 dias)`))
     expect(current()?.message).toContain(' 0,0% ')
     wrapper.unmount()
   })

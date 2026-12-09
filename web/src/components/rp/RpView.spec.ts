@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/db/dexie'
 import { deleteSets, saveExercise } from '@/db/repositories'
 import RpView from '@/views/RpView.vue'
@@ -67,6 +67,7 @@ async function mountView() {
 describe('RpView', () => {
   it('shows the 5 categories in the fixed order with their counts', async () => {
     const wrapper = await mountView()
+    await vi.waitFor(() => expect(wrapper.findAll('.rp-card__count')).toHaveLength(2))
     const titles = wrapper.findAll('.rp-card__title').map((h) => h.text())
     expect(titles).toEqual(['braço', 'ombro', 'costas', 'pernas', 'peito'])
 
@@ -80,6 +81,7 @@ describe('RpView', () => {
 
   it('lists each record by weight desc with date, weight and reps', async () => {
     const wrapper = await mountView()
+    await vi.waitFor(() => expect(wrapper.findAll('.rp-row')).toHaveLength(3))
     const peito = wrapper.findAll('.rp-card')[4]
     const rows = peito.findAll('.rp-row').map((row) => ({
       name: row.find('.rp-row__name').text(),
@@ -97,5 +99,17 @@ describe('RpView', () => {
     await db.sets.clear()
     const wrapper = await mountView()
     expect(wrapper.findAll('.rp-card__empty')).toHaveLength(5)
+  })
+
+  it('updates personal records after a local pull without remounting', async () => {
+    await db.sets.clear()
+    const wrapper = await mountView()
+    expect(wrapper.findAll('.rp-row')).toHaveLength(0)
+    await db.sets.put({
+      id: 'pulled', workoutId: DAY2.id, exerciseId: SUPINO.id, exerciseOrder: 0,
+      setNumber: 1, reps: 10, weightKg: 42, updatedAt: NOW, deletedAt: null,
+    })
+    await vi.waitFor(() => expect(wrapper.get('.rp-row__weight').text()).toBe('42 kg'))
+    wrapper.unmount()
   })
 })

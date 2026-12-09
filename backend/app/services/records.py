@@ -14,8 +14,9 @@ import datetime as dt
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.categories import CATEGORIES
@@ -122,9 +123,8 @@ def records_broken_on(facts: Iterable[SetFact], day: dt.date) -> dict[str, SetFa
     }
 
 
-def load_set_facts(db: Session, user_id: str) -> list[SetFact]:
-    """All active sets of the user whose workout and exercise are active too (one query)."""
-    rows = db.execute(
+def _active_set_facts(user_id: str) -> Select[Any]:
+    return (
         select(
             WorkoutSet.id,
             WorkoutSet.exercise_id,
@@ -144,19 +144,66 @@ def load_set_facts(db: Session, user_id: str) -> list[SetFact]:
             Exercise.deleted_at.is_(None),
         )
     )
-    return [SetFact(*row) for row in rows]
 
 
-def load_exercise_infos(db: Session, user_id: str) -> dict[str, ExerciseInfo]:
-    """Active exercises of the user, keyed by ID."""
-    rows = db.execute(
-        select(Exercise.id, Exercise.name, Exercise.name_norm, Exercise.category).where(
-            Exercise.user_id == user_id, Exercise.deleted_at.is_(None)
-        )
+def load_set_facts(db: Session, user_id: str) -> list[SetFact]:
+    """All active sets of the user whose workout and exercise are active too."""
+    return [SetFact(*row) for row in db.execute(_active_set_facts(user_id))]
+
+
+def max_weights_before(
+    db: Session, user_id: str, start: dt.date, exercise_ids: set[str]
+) -> dict[str, Decimal]:
+    stmt = (
+        _active_set_facts(user_id)
+        .with_only_columns(WorkoutSet.exercise_id, func.max(WorkoutSet.weight_kg))
+        .where(Workout.date < start, WorkoutSet.exercise_id.in_(exercise_ids))
+        .group_by(WorkoutSet.exercise_id)
     )
-    return {row.id: ExerciseInfo(*row) for row in rows}
+    return {exercise_id: weight for exercise_id, weight in db.execute(stmt)}
 
 
 def read_records(db: Session, user_id: str) -> list[CategoryRecords]:
-    """`GET /records`: two queries, grouped in memory."""
-    return records_by_category(load_set_facts(db, user_id), load_exercise_infos(db, user_id))
+    """Rank in the database so only one active set per exercise crosses the wire."""
+    rank = (
+        func.row_number()
+        .over(
+            partition_by=WorkoutSet.exercise_id,
+            order_by=(
+                WorkoutSet.weight_kg.desc(),
+                WorkoutSet.reps.desc(),
+                Workout.date,
+                WorkoutSet.created_at,
+                WorkoutSet.id,
+            ),
+        )
+        .label("rank")
+    )
+    ranked = (
+        _active_set_facts(user_id)
+        .add_columns(Exercise.name, Exercise.name_norm, Exercise.category, rank)
+        .subquery()
+    )
+    rows = db.execute(
+        select(
+            ranked.c.id,
+            ranked.c.exercise_id,
+            ranked.c.date,
+            ranked.c.created_at,
+            ranked.c.reps,
+            ranked.c.weight_kg,
+            ranked.c.name,
+            ranked.c.name_norm,
+            ranked.c.category,
+        ).where(ranked.c.rank == 1)
+    )
+    facts = []
+    exercises = {}
+    for row in rows:
+        facts.append(
+            SetFact(row.id, row.exercise_id, row.date, row.created_at, row.reps, row.weight_kg)
+        )
+        exercises[row.exercise_id] = ExerciseInfo(
+            row.exercise_id, row.name, row.name_norm, row.category
+        )
+    return records_by_category(facts, exercises)

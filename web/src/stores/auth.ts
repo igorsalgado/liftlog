@@ -2,9 +2,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, requestJson } from '@/api/client'
-import { db } from '@/db/dexie'
-import { getMeta, setMeta } from '@/db/repositories'
-import { USER_ID_META_KEY } from '@/db/treinoQueries'
+import { ACTIVE_PROFILE, cachedProfile, forgetProfile, openAccountDatabase } from '@/db/accountDb'
+import { bindAccountDatabase, db, legacyDb } from '@/db/dexie'
 
 export interface AuthUser {
   id: string
@@ -28,21 +27,14 @@ export function loginErrorMessage(error: unknown): string {
 }
 
 async function clearLocalData(): Promise<void> {
-  // Local data belongs to the user who logged out: wipe every table, keep the schema.
-  await db.transaction('rw', db.tables, async () => {
-    await Promise.all(db.tables.map((table) => table.clear()))
+  const database = db
+  await database.transaction('rw', database.tables, async () => {
+    await Promise.all(database.tables.map((table) => table.clear()))
   })
 }
 
-/** Client-side ids (UUIDv5) are derived from the user id, so screens read it from Dexie. */
-async function rememberUser(user: AuthUser): Promise<void> {
-  await setMeta(USER_ID_META_KEY, user.id)
-  // Plain copy: `user` may be a reactive proxy, which IndexedDB cannot clone.
-  await setMeta(AUTH_USER_META_KEY, { ...user })
-}
-
 /** Profile cached in Dexie so the app can open before `/me` answers (optimistic start). */
-export const AUTH_USER_META_KEY = 'authUser'
+export const AUTH_USER_META_KEY = ACTIVE_PROFILE
 
 async function requestPersistentStorage(): Promise<void> {
   try {
@@ -54,23 +46,46 @@ async function requestPersistentStorage(): Promise<void> {
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<AuthUser | null>(null)
-  /** `true` once `/me` answered at least once (with a user or 401). */
+  /** `true` after hydrating a cached profile or checking the cookie with `/me`. */
   const checked = ref(false)
   const isAuthenticated = computed(() => user.value !== null)
+  let generation = 0
+
+  async function establishSession(profile: AuthUser, attempt: number, remember: boolean) {
+    const database = await openAccountDatabase(profile.id)
+    if (attempt !== generation) return false
+    if (remember) {
+      await legacyDb.profiles.put({ key: AUTH_USER_META_KEY, value: { ...profile } })
+      if (attempt !== generation) return false
+    }
+    checked.value = true
+    if (!bindAccountDatabase(profile.id, database)) {
+      // A new page is the account boundary for pending view callbacks and subscriptions.
+      user.value = null
+      if (typeof location !== 'undefined') location.reload()
+      return false
+    }
+    user.value = profile
+    return true
+  }
+
+  async function expireSession(): Promise<void> {
+    generation++
+    const owner = user.value?.id
+    user.value = null
+    checked.value = true
+    if (owner) await forgetProfile(owner)
+  }
 
   async function loadMe(): Promise<AuthUser | null> {
+    const attempt = generation
     try {
-      user.value = await requestJson<AuthUser>('/me')
-      await rememberUser(user.value)
+      const profile = await requestJson<AuthUser>('/me')
+      await establishSession(profile, attempt, true)
     } catch (error) {
       if (!(error instanceof ApiError)) throw error
-      if (error.status === 401) await setMeta(AUTH_USER_META_KEY, null)
-      if (error.isNetwork) {
-        // Offline: keep whatever we knew so the app still opens (data lives in Dexie).
-        checked.value = true
-        return user.value
-      }
-      user.value = null
+      if (attempt === generation && error.status === 401) await expireSession()
+      // A transient network or service error leaves the cached session available offline.
     }
     checked.value = true
     return user.value
@@ -82,17 +97,17 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function hydrate(): Promise<boolean> {
     try {
-      const cached = await getMeta<AuthUser | null>(AUTH_USER_META_KEY)
+      const attempt = generation
+      const cached = await cachedProfile<AuthUser>()
       if (!cached || typeof cached.id !== 'string') return false
-      user.value = cached
-      checked.value = true
-      return true
+      return await establishSession(cached, attempt, false)
     } catch {
       return false
     }
   }
 
   async function login(credentials: LoginCredentials): Promise<AuthUser> {
+    const attempt = ++generation
     const response =
       'credential' in credentials
         ? await requestJson<{ user: AuthUser }>('/auth/google', {
@@ -103,25 +118,29 @@ export const useAuthStore = defineStore('auth', () => {
             method: 'POST',
             body: { email: credentials.devEmail },
           })
-    user.value = response.user
-    checked.value = true
-    await rememberUser(response.user)
+    await establishSession(response.user, attempt, true)
     await requestPersistentStorage()
     return response.user
   }
 
   async function logout(): Promise<void> {
     // Only wipe local data once the server dropped the cookie: offline, nothing is lost.
-    await requestJson<void>('/auth/logout', { method: 'POST' })
-    user.value = null
+    try {
+      await requestJson<void>('/auth/logout', { method: 'POST', expectedUser: user.value?.id })
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error
+      await expireSession()
+      return
+    }
+    await expireSession()
     await clearLocalData()
   }
 
   async function deleteAccount(): Promise<void> {
-    await requestJson<void>('/me', { method: 'DELETE' })
-    user.value = null
+    await requestJson<void>('/me', { method: 'DELETE', expectedUser: user.value?.id })
+    await expireSession()
     await clearLocalData()
   }
 
-  return { user, checked, isAuthenticated, hydrate, loadMe, login, logout, deleteAccount }
+  return { user, checked, isAuthenticated, hydrate, loadMe, login, logout, deleteAccount, expireSession }
 })

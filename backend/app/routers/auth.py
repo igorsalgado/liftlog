@@ -1,12 +1,18 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Header, Response
 from sqlalchemy.orm import Session
 
 from app.auth.deps import GoogleVerifier, get_google_verifier
 from app.auth.google import GoogleIdentity
-from app.auth.session import clear_session_cookie, create_session_token, set_session_cookie
+from app.auth.session import (
+    COOKIE_NAME,
+    clear_session_cookie,
+    create_session_token,
+    read_session_token,
+    set_session_cookie,
+)
 from app.config import Settings, get_settings
 from app.core.errors import ApiError
 from app.db import get_session
@@ -48,7 +54,20 @@ def login_google(
 
 
 @router.post("/logout", status_code=204)
-def logout(settings: Annotated[Settings, Depends(get_settings)]) -> Response:
+def logout(
+    settings: Annotated[Settings, Depends(get_settings)],
+    token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
+    x_expected_user: Annotated[str | None, Header()] = None,
+) -> Response:
+    if token and x_expected_user is not None:
+        try:
+            user_id = read_session_token(token, settings)
+        except ApiError:
+            # Missing or invalid sessions still return 204 and clear the cookie.
+            pass
+        else:
+            if user_id != x_expected_user:
+                raise ApiError(401, "not_authenticated", "Não autenticado.")
     response = Response(status_code=204)
     clear_session_cookie(response, settings)
     return response

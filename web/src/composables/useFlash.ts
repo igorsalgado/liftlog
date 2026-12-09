@@ -37,7 +37,7 @@ export function dismissFlash(): void {
   current.value = null
 }
 
-function show(kind: FlashKind, message: string, options: FlashOptions = {}): void {
+function show(kind: FlashKind, message: string, options: FlashOptions = {}): number {
   clearTimeout(timer)
   const { action, detail } = options
   current.value = { id: ++counter, kind, message, ...(detail ? { detail } : {}), ...(action ? { action } : {}) }
@@ -45,6 +45,7 @@ function show(kind: FlashKind, message: string, options: FlashOptions = {}): voi
     options.durationMs ??
     (kind === 'error' ? FLASH_MS.error : action ? FLASH_MS.action : FLASH_MS.plain)
   timer = setTimeout(dismissFlash, duration)
+  return counter
 }
 
 /** Runs the action of the visible message once, closing the message first. */
@@ -62,5 +63,9 @@ export const flash = {
 }
 
 export function useFlash() {
-  return { ...flash, current: readonly(current), dismiss: dismissFlash, runAction: runFlashAction }
+  function updateMessage(id: number, message: string): void {
+    if (current.value?.id === id) current.value = { ...current.value, message }
+  }
+
+  return { ...flash, current: readonly(current), dismiss: dismissFlash, runAction: runFlashAction, updateMessage }
 }

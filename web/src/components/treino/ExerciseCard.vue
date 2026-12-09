@@ -26,6 +26,7 @@ const MAX_SUGGESTIONS = 6
 
 const props = defineProps<{ draft: CardDraft; exercises: ExerciseRecord[]; today: string }>()
 const emit = defineEmits<{
+  'focus-exercise': [focused: boolean]
   change: [value: { name: string; category: Category }]
   save: [value: CardResult]
   remove: []
@@ -100,6 +101,7 @@ function pick(exercise: ExerciseRecord) {
 
 function onBlur() {
   nameFocused.value = false
+  emit('focus-exercise', false)
 }
 
 function placeholder(index: number): { reps: string; kg: string } {
@@ -166,7 +168,7 @@ onMounted(() => {
           aria-autocomplete="list"
           :aria-expanded="showSuggestions"
           :aria-controls="`suggestions-${uid}`"
-          @focus="nameFocused = true"
+          @focus="nameFocused = true; emit('focus-exercise', true)"
           @blur="onBlur"
         >
         <ul

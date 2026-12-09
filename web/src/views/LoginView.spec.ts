@@ -5,7 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '@/App.vue'
-import { db } from '@/db/dexie'
+import { legacyDb } from '@/db/dexie'
 import { createAppRouter } from '@/router'
 
 const USER = { id: 'u1', email: 'dev@example.com', name: 'dev', picture_url: null }
@@ -47,7 +47,7 @@ describe('login (B-16)', () => {
   beforeEach(async () => {
     vi.unstubAllGlobals()
     // A previous login remembers the profile (optimistic start); start each case signed out.
-    await Promise.all(db.tables.map((table) => table.clear()))
+    await legacyDb.profiles.clear()
   })
   afterEach(() => vi.unstubAllGlobals())
 

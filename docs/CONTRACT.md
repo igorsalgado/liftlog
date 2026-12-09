@@ -126,7 +126,7 @@ Prefixo `/api/v1`. Cookie de sessão em todas as rotas exceto `/auth/google` e `
 | `GET /api/*` | Só rede |
 | `POST /api/*` | Só rede, nunca em cache |
 
-A interface lê e grava no Dexie. Uma fila (outbox) envia mudanças para `/sync` após cada OK com rede, no evento `online`, ao abrir o app e a cada 60 s com o app aberto. Conflito: vence o `updated_at` mais recente. Sem Background Sync (Safari não suporta). `navigator.storage.persist()` ao entrar.
+A interface lê e grava no Dexie da conta ativa. O treino de hoje abre com os dados locais e as telas refletem os commits do sync. A fila da conta (outbox) envia mudanças para `/sync` após uma escrita com rede, no evento `online`, ao abrir o app, ao voltar à aba e a cada 60 s com a aba visível. Em caso de conflito, vence o `updated_at` mais recente. O app solicita `navigator.storage.persist()` ao entrar.
 
 ## 10. Export Markdown (detalhes em `docs/EXPORT.md`)
 

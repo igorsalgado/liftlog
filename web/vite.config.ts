@@ -21,10 +21,9 @@ export default defineConfig(({ mode }) => {
     build: {
       rollupOptions: {
         output: {
-          // Vendor code changes rarely: separate chunks keep it cached across app releases.
+          // Keep stable runtime chunks; let Vite place Vant components with their consumers.
           manualChunks(id: string) {
             if (!id.includes('node_modules')) return undefined
-            if (id.includes('/vant/')) return 'vendor-vant'
             if (id.includes('/dexie/')) return 'vendor-dexie'
             if (/\/node_modules\/(vue|@vue|vue-router|pinia)\//.test(id)) return 'vendor-vue'
             return undefined

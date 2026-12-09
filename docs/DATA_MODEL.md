@@ -117,6 +117,8 @@ Detalhes do protocolo em `docs/SYNC.md`.
 
 ## Dexie (front)
 
+Cada conta usa um banco `treino:account:<userId>`, com suas próprias séries, plano, outbox e metadados de sync (ADR-18). A versão 3 do banco `treino` separa o perfil salvo para iniciar offline dos dados legados pendentes de migração. Os IDs determinísticos de treinos e exercícios identificam as linhas da conta. As séries acompanham seus dois pais e somente entradas correspondentes da outbox são importadas. Se houver indícios de dados misturados, as linhas sem proprietário verificável e o plano legado ficam em quarentena local. O primeiro pull do novo banco começa sem cursor e reconcilia o histórico com o servidor.
+
 ```ts
 // web/src/db/dexie.ts
 db.version(1).stores({

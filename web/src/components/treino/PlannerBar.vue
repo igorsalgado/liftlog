@@ -14,7 +14,7 @@ const props = defineProps<{
   /** Resolves `true` when the exercise entered the plan (the field is then cleared). */
   submit: (input: { name: string; category: Category }) => Promise<boolean>
 }>()
-const emit = defineEmits<{ 'update:category': [value: Category]; done: [] }>()
+const emit = defineEmits<{ 'update:category': [value: Category]; 'focus-exercise': [focused: boolean]; done: [] }>()
 
 const name = ref('')
 const focused = ref(false)
@@ -80,8 +80,8 @@ onMounted(() => input.value?.focus())
           aria-autocomplete="list"
           :aria-expanded="showSuggestions"
           :aria-controls="`planner-suggestions-${uid}`"
-          @focus="focused = true"
-          @blur="focused = false"
+          @focus="focused = true; emit('focus-exercise', true)"
+          @blur="focused = false; emit('focus-exercise', false)"
         >
         <ul
           v-show="showSuggestions"

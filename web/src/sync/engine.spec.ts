@@ -177,4 +177,74 @@ describe('sync engine (B-15)', () => {
     expect(await db.sets.count()).toBe(2)
     expect(engine.getState()).toMatchObject({ status: 'idle', pendingCount: 0 })
   })
+
+  it('skips identical echoes and still applies the server value in case of a tie', async () => {
+    await saveExercise(CARD)
+    engine = new SyncEngine()
+    const beforeUpdate = vi.fn()
+    db.sets.hook('updating', beforeUpdate)
+    try {
+      fetchMock.mockImplementation(async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as ApiSyncRequest
+        return reply({ changes: body.changes })
+      })
+      expect(await engine.sync()).toBe('ok')
+      expect(beforeUpdate).not.toHaveBeenCalled()
+
+      const original = sentBodies()[0]!.changes.sets[0]!
+      fetchMock.mockResolvedValueOnce(reply({
+        changes: { ...EMPTY, sets: [{ ...original, reps: 99 }] },
+      }))
+      expect(await engine.sync()).toBe('ok')
+      expect((await db.sets.get(original.id))?.reps).toBe(99)
+      expect(beforeUpdate).toHaveBeenCalledTimes(1)
+    } finally {
+      db.sets.hook('updating').unsubscribe(beforeUpdate)
+    }
+  })
+
+  it('stops in-flight requests and does not commit a late page after the session is stopped', async () => {
+    await saveExercise(CARD)
+    engine = new SyncEngine({ ownerId: 'this-owner' })
+    let resolveResponse: (response: Response) => void = () => undefined
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => { resolveResponse = resolve }))
+
+    const completion = engine.sync()
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const [, init] = fetchMock.mock.calls[0]!
+    expect(new Headers(init?.headers).get('X-Expected-User')).toBe('this-owner')
+    engine.stop()
+    expect(init?.signal?.aborted).toBe(true)
+    resolveResponse(reply({
+      cursor: 'late-cursor',
+      changes: { ...EMPTY, workouts: [{ id: 'late', date: '2026-12-08', updated_at: T1, deleted_at: null }] },
+    }))
+
+    expect(await completion).toBe('skipped')
+    expect(await db.workouts.get('late')).toBeUndefined()
+    expect(await getMeta(CURSOR_KEY)).toBeUndefined()
+    expect(await db.outbox.count()).toBe(4)
+  })
+
+  it('pauses hidden polling and coalesces a concurrent foreground trigger', async () => {
+    const document = Object.assign(new EventTarget(), { visibilityState: 'hidden' })
+    const env = { ...fakeEnv(true), document }
+    engine = new SyncEngine({ env })
+    expect(await engine.trigger('interval')).toBe('skipped')
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    document.visibilityState = 'visible'
+    fetchMock.mockResolvedValueOnce(reply({}))
+    await Promise.all([engine.trigger('visible'), engine.trigger('online')])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('honors Retry-After even when another manual or visibility trigger arrives', async () => {
+    engine = new SyncEngine({ backoffMs: [100] })
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '60' } }))
+    expect(await engine.trigger('manual')).toBe('error')
+    expect(await engine.trigger('manual')).toBe('skipped')
+    expect(await engine.trigger('visible')).toBe('skipped')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })

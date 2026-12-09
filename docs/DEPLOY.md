@@ -135,10 +135,11 @@ request method=GET path=/api/v1/workouts status=200 db_stmts=2 db_ms=38 total_ms
 | Campo | Significado |
 | --- | --- |
 | `db_stmts` | instruções SQL da requisição; cada uma custa 2 chamadas HTTP ao Turso |
-| `db_ms` | tempo total gasto no banco |
+| `db_ms` | tempo acumulado de execução das instruções observadas pelo SQLAlchemy |
 | `total_ms` | tempo total da requisição na função |
 | `user_id` | só em rota autenticada |
+| `sync_in`, `sync_out`, `sync_more` | linhas enviadas e devolvidas e indicador de página seguinte em respostas de sync bem-sucedidas |
 
-Para ler: Vercel → projeto → **Logs** (ou `vercel logs <url>`), filtrando por `request method=` e, se quiser, pelo caminho. Referências de saúde: `/health` com `db_stmts=1`; `/sync` só pull com 4 e push pequeno com cerca de 8. Se `db_ms` é a maior parte de `total_ms` e `db_stmts` está baixo, confira a região (acima). Se `db_stmts` subiu, uma consulta nova entrou na rota.
+No projeto da Vercel, filtre **Logs** por `request method=` e pelo caminho. Use `db_stmts=1` para `/health` e `db_stmts=2` para um pull comum como referências. Ao investigar o primeiro sync, acompanhe `sync_out` e `sync_more` para estimar o tamanho e a quantidade de páginas devolvidas. Compare `db_ms` com `total_ms` e confira a região quando a execução das instruções dominar o tempo da requisição.
 
 **`Server-Timing`.** A resposta traz `Server-Timing: db;dur=…, total;dur=…` fora de produção. Em produção o header só sai com `SERVER_TIMING=true` (padrão `false`); ligue por pouco tempo para diagnosticar e desligue depois.

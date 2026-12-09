@@ -5,8 +5,8 @@ import { normalize } from '@/domain/normalize'
 import { workoutTitle } from '@/domain/workoutTitle'
 import { db } from './dexie'
 import { MAX_DAY_EXERCISES } from './plan'
-import { listDay } from './repositories'
-import type { Category, LocalDate, PlanRecord } from './types'
+import { historyPage, listDay } from './repositories'
+import type { Category, DayView, LocalDate, PlanRecord } from './types'
 
 export const MAX_REPEAT_SOURCES = 5
 const PAGE = 20
@@ -21,6 +21,28 @@ export interface RepeatSource {
   exercises: Array<{ name: string; category: Category; exerciseOrder: number }>
 }
 
+function toRepeatSource(day: DayView): RepeatSource {
+  const seen = new Set<string>()
+  const exercises: RepeatSource['exercises'] = []
+  for (const slot of day.exercises) {
+    if (seen.has(slot.exercise.nameNorm)) continue
+    seen.add(slot.exercise.nameNorm)
+    exercises.push({
+      name: slot.exercise.name,
+      category: slot.exercise.category,
+      exerciseOrder: slot.exerciseOrder,
+    })
+  }
+  const title = workoutTitle(exercises.map((e) => e.category))
+  return { workoutId: day.workout.id, date: day.workout.date, title, exercises }
+}
+
+/** Check for older rows without scanning the history for distinct titles. */
+export async function repeatPreview(before: LocalDate) {
+  const { days, next } = await historyPage({}, before, 1)
+  return { source: days[0] ? toRepeatSource(days[0]) : null, mayHaveOthers: next !== null }
+}
+
 /**
  * A1.1: most recent workouts before `before` that have active sets, one per distinct title,
  * newest first. `[0]` is "the last workout". Reads the date index in pages, never the whole history.
@@ -31,31 +53,17 @@ export async function listRepeatSources(
 ): Promise<RepeatSource[]> {
   const found: RepeatSource[] = []
   const titles = new Set<string>()
-  for (let offset = 0; found.length < limit; offset += PAGE) {
-    const page = await db.workouts.where('date').below(before).reverse().offset(offset).limit(PAGE).toArray()
-    if (page.length === 0) break
-    for (const workout of page) {
-      if (!isActive(workout)) continue
-      const day = await listDay(workout.id)
-      if (!day) continue
-      const seen = new Set<string>()
-      const exercises: RepeatSource['exercises'] = []
-      for (const slot of day.exercises) {
-        if (seen.has(slot.exercise.nameNorm)) continue
-        seen.add(slot.exercise.nameNorm)
-        exercises.push({
-          name: slot.exercise.name,
-          category: slot.exercise.category,
-          exerciseOrder: slot.exerciseOrder,
-        })
-      }
-      const title = workoutTitle(exercises.map((e) => e.category))
-      if (titles.has(title)) continue
-      titles.add(title)
-      found.push({ workoutId: workout.id, date: workout.date, title, exercises })
+  let cursor: LocalDate | null = before
+  while (cursor !== null && found.length < limit) {
+    const page = await historyPage({}, cursor, PAGE)
+    for (const day of page.days) {
+      const source = toRepeatSource(day)
+      if (titles.has(source.title)) continue
+      titles.add(source.title)
+      found.push(source)
       if (found.length >= limit) break
     }
-    if (page.length < PAGE) break
+    cursor = page.next
   }
   return found
 }

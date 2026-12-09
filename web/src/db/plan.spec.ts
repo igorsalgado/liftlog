@@ -138,6 +138,28 @@ describe('registerSet', () => {
     for (let i = 0; i < 9; i++) await register()
     await expect(register()).rejects.toMatchObject({ code: 'set_limit' })
   })
+
+  it('registers a planned exercise separately when another exercise takes its slot', async () => {
+    const planned = await plan('Supino reto')
+    const other = await register(10, 20, planned.exerciseOrder, 'Crucifixo')
+
+    const first = await register(8, 25, planned.exerciseOrder)
+
+    expect(first).toMatchObject({ setNumber: 1, restorePlan: planned })
+    const [original, added] = await db.sets.bulkGet([other.setId, first.setId])
+    expect(original?.exerciseOrder).toBe(planned.exerciseOrder)
+    expect(added?.exerciseOrder).toBeGreaterThan(planned.exerciseOrder)
+    expect(await listPlan(DATE)).toEqual([])
+  })
+
+  it('preserves the occupied slot when a stale series submission has no planned exercise', async () => {
+    await register(10, 20, 0, 'Crucifixo')
+    const pending = await db.outbox.count()
+
+    await expect(register()).rejects.toMatchObject({ code: 'slot_changed' })
+    expect(await db.sets.count()).toBe(1)
+    expect(await db.outbox.count()).toBe(pending)
+  })
 })
 
 describe('movePlanned, removePlanned and purgeStalePlan', () => {

@@ -9,9 +9,9 @@ describe('Dexie schema', () => {
     await db.delete()
   })
 
-  it('opens version 2 with the tables from DATA_MODEL.md', async () => {
+  it('opens the v2 workout schema with the tables from DATA_MODEL.md', async () => {
     await db.open()
-    expect(db.name).toBe(DB_NAME)
+    expect(db.name).toBe(`${DB_NAME}:unbound`)
     expect(db.verno).toBe(2)
     expect(db.tables.map((t) => t.name).sort()).toEqual(
       ['exercises', 'meta', 'outbox', 'plan', 'sets', 'workouts'].sort(),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 import { records } from '@/db/repositories'
 import type { DayExercise } from '@/db/types'
 import type { SetEdit } from '@/db/editSets'
@@ -41,10 +41,11 @@ const rows = ref<Row[]>(
 )
 
 const recordId = ref<string | null>(null)
-onMounted(async () => {
+let editorOpen = true
+
+async function markRecord() {
   // The RP is the exercise's best set over the whole history, not only this day.
-  const facts = (await records())
-    .filter((r) => r.exerciseId === props.item.exercise.id)
+  const facts = (await records([props.item.exercise.id]))
     .map((r) => ({
       id: r.setId,
       exerciseId: r.exerciseId,
@@ -57,8 +58,14 @@ onMounted(async () => {
   // Local sets have no `createdAt`: on a tie inside this slot, the earliest set holds the record.
   const inSlot = best !== undefined && props.item.sets.some((s) => s.id === best.id)
   const tied = inSlot && props.item.sets.find((s) => s.weightKg === best.weightKg && s.reps === best.reps)
-  recordId.value = tied ? tied.id : (best?.id ?? null)
+  if (editorOpen) recordId.value = tied ? tied.id : (best?.id ?? null)
+}
+
+onMounted(() => {
+  // The optional badge can be omitted if local storage is closed or unavailable.
+  void markRecord().catch(() => undefined)
 })
+onBeforeUnmount(() => { editorOpen = false })
 
 const isChanged = (r: Row): boolean =>
   r.removed || r.reps.trim() !== String(r.origReps) || r.weight.trim() !== weightText(r.origWeight)

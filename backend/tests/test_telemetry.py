@@ -15,7 +15,8 @@ from app.config import Settings
 HEADER = re.compile(r"^db;dur=\d+\.\d, total;dur=\d+\.\d$")
 LINE = re.compile(
     r"^request method=(?P<method>[A-Z]+) path=(?P<path>\S+) status=(?P<status>\d+) "
-    r"db_stmts=(?P<stmts>\d+) db_ms=\d+\.\d total_ms=\d+\.\d user_id=(?P<user>\S+)$"
+    r"db_stmts=(?P<stmts>\d+) db_ms=\d+\.\d total_ms=\d+\.\d user_id=(?P<user>\S+)"
+    r"(?: sync_in=(?P<sync_in>\d+) sync_out=(?P<sync_out>\d+) sync_more=(?P<sync_more>[01]))?$"
 )
 SECRET_EMAIL = "pii.person@example.com"
 SECRET_NAME = "Pessoa Sigilosa"
@@ -73,6 +74,9 @@ def test_the_log_line_has_no_personal_data_and_carries_only_the_internal_user_id
         match = LINE.match(line)
         assert match is not None, line
         assert match["user"] == user_id
+        if match["path"] == "/sync":
+            assert match["sync_in"] == match["sync_out"] == str(2 + len(sets))
+            assert match["sync_more"] == "0"
 
 
 def test_unauthenticated_and_unmatched_requests_log_a_dash_and_no_url_data(
@@ -112,6 +116,29 @@ def test_the_counter_counts_each_request_on_its_own(
 
     counts = [int(LINE.match(line)["stmts"]) for line in request_lines(caplog)]  # type: ignore[index]
     assert counts == [1, 1, 1]  # not 1, 2, 3: nothing leaks between requests
+
+
+def test_empty_period_export_and_records_stay_within_statement_budget(
+    logged_in: tuple[TestClient, str], caplog: pytest.LogCaptureFixture
+) -> None:
+    client, user_id = logged_in
+    exercise, workout, sets = routine(user_id, name="Supino")
+    assert (
+        client.post(
+            "/api/v1/sync", json=payload(exercises=[exercise], workouts=[workout], sets=sets)
+        ).status_code
+        == 200
+    )
+    caplog.set_level(logging.INFO, logger="app.request")
+    caplog.clear()
+
+    assert (
+        client.get("/api/v1/export", params={"days": 3, "today": "2026-12-30"}).status_code == 200
+    )
+    assert client.get("/api/v1/records").status_code == 200
+
+    counts = [int(LINE.match(line)["stmts"]) for line in request_lines(caplog)]  # type: ignore[index]
+    assert counts == [2, 2]
 
 
 # --- Server-Timing -------------------------------------------------------------------

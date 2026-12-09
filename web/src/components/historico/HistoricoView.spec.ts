@@ -3,6 +3,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '@/db/dexie'
 import { saveExercise } from '@/db/repositories'
+import { addDays } from '@/domain/dates'
 import HistoricoView from '@/views/HistoricoView.vue'
 
 const SUPINO = { id: 'ex-supino', name: 'Supino reto', nameNorm: 'supino reto', category: 'peito' as const }
@@ -72,5 +73,42 @@ describe('Histórico (B-18): filtros e expandir a partir do Dexie', () => {
     await chips[2].trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Nenhum treino nesse período.'))
     expect(wrapper.findAll('.day')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('carrega a próxima página e atualiza as linhas antigas após o pull', async () => {
+    for (let index = 0; index < 30; index += 1) {
+      const date = addDays('2026-11-19', -index)
+      await saveExercise({
+        exercise: ROSCA, workout: { id: date, date }, exerciseOrder: 0,
+        sets: [{ id: `set-${index}`, setNumber: 1, reps: 10, weightKg: 10 }],
+      })
+    }
+    const wrapper = mount(HistoricoView)
+    await wrapper.findAll('.chip')[2].trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.day')).toHaveLength(24))
+    await wrapper.get('.more').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.day')).toHaveLength(32))
+    expect(wrapper.find('.more').exists()).toBe(false)
+    await db.sets.update('set-29', { deletedAt: '2026-12-07T15:00:00.000Z' })
+    await vi.waitFor(() => expect(wrapper.findAll('.day')).toHaveLength(31))
+    wrapper.unmount()
+  })
+
+  it('preserva o rascunho e recusa salvar sobre séries alteradas durante a edição', async () => {
+    const wrapper = mount(HistoricoView)
+    await vi.waitFor(() => expect(wrapper.findAll('.day')).toHaveLength(1))
+    await wrapper.get('.day__head').trigger('click')
+    await wrapper.findAll('.day__edit')[0].trigger('click')
+    const input = wrapper.get<HTMLInputElement>('[aria-label="Carga da série 1 em kg"]')
+    await input.setValue('25')
+    await db.sets.update('s1', { weightKg: 24, updatedAt: '2026-12-07T15:30:00.000Z' })
+    expect(input.element.value).toBe('25')
+    const save = wrapper.findAll('button').find((button) => button.text() === 'Salvar')!
+    await save.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('As séries mudaram durante a edição.'))
+    expect((await db.sets.get('s1'))?.weightKg).toBe(24)
+    expect(input.element.value).toBe('25')
+    wrapper.unmount()
   })
 })

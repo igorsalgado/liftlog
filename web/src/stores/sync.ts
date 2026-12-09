@@ -2,12 +2,13 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { Rejected } from '@/api/mappers'
-import { type SyncEngine, type SyncStatus, syncEngine } from '@/sync/engine'
+import { SyncEngine, type SyncStatus } from '@/sync/engine'
 
 export const useSyncStore = defineStore('sync', () => {
   const pendingCount = ref(0)
   const status = ref<SyncStatus>('idle')
   const lastSyncAt = ref<string | null>(null)
+  const initialPullPending = ref(false)
   /** Rows the server refused (validation_error, invalid_id, foreign_owner) since start. */
   const rejectedCount = ref(0)
   const lastRejected = ref<Rejected[]>([])
@@ -18,18 +19,15 @@ export const useSyncStore = defineStore('sync', () => {
   let unsubscribe: (() => void) | null = null
 
   /** Binds the store to an engine and attaches the triggers. Idempotent. */
-  function start(target: SyncEngine = syncEngine): void {
+  function start(ownerId: string): void {
     if (engine) return
-    engine = target
-    const state = engine.getState()
-    pendingCount.value = state.pendingCount
-    status.value = state.status
-    lastSyncAt.value = state.lastSyncAt
+    engine = new SyncEngine({ ownerId })
     unsubscribe = engine.on((event) => {
       if (event.type === 'state') {
         pendingCount.value = event.state.pendingCount
         status.value = event.state.status
         lastSyncAt.value = event.state.lastSyncAt
+        initialPullPending.value = event.state.initialPullPending
       } else if (event.type === 'rejected') {
         rejectedCount.value += event.rejected.length
         lastRejected.value = event.rejected
@@ -45,10 +43,16 @@ export const useSyncStore = defineStore('sync', () => {
     unsubscribe = null
     engine?.stop()
     engine = null
+    pendingCount.value = 0
+    status.value = 'idle'
+    lastSyncAt.value = null
+    initialPullPending.value = false
+    rejectedCount.value = 0
+    lastRejected.value = []
   }
 
   function syncNow() {
-    return (engine ?? syncEngine).sync()
+    return engine?.trigger('manual') ?? Promise.resolve('skipped' as const)
   }
 
   function clearSessionExpired(): void {
@@ -59,6 +63,7 @@ export const useSyncStore = defineStore('sync', () => {
     pendingCount,
     status,
     lastSyncAt,
+    initialPullPending,
     rejectedCount,
     lastRejected,
     sessionExpired,

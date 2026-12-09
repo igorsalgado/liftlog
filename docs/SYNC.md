@@ -3,6 +3,7 @@
 ## Modelo mental
 
 - O **Dexie** é a fonte da verdade da interface. Toda tela lê e grava nele.
+- A conta ativa determina o banco Dexie, o cursor e a outbox da sessão (ADR-18). Expiração ou troca de conta preserva as pendências no banco do proprietário.
 - A **outbox** guarda o que mudou localmente e ainda não foi confirmado pelo servidor.
 - O **servidor** é a fonte da verdade entre aparelhos. O pull traz o que mudou desde o último `cursor`.
 - **Conflito:** vence a linha com maior `updated_at` (relógio do cliente que editou). Empate: vence a que já está no servidor.
@@ -45,8 +46,8 @@ try:
     rows  = carregar as linhas atuais de cada entityId (dedupe por entity+id)
     resp  = POST /api/v1/sync { cursor: meta.cursor, changes: rows }
     em uma transação Dexie:
-      - aplicar resp.changes: para cada linha, gravar se resp.updated_at >= local.updated_at
-        (linhas recebidas não entram na outbox)
+      - aplicar resp.changes: gravar linhas novas ou mais recentes e diferenças em caso de empate
+        (pular conteúdo idêntico; as linhas recebidas ficam fora da outbox)
       - remover da outbox os seq enviados (exceto os que mudaram de novo durante o request)
       - meta.cursor = resp.cursor
     registrar resp.rejected (log + contador na UI)
@@ -54,7 +55,7 @@ try:
 finally: syncing = false
 ```
 
-**Gatilhos:** depois de cada OK (se online), evento `online`, `visibilitychange` para visível, abertura do app, a cada 60 s com o app aberto. Erro de rede → tenta de novo no próximo gatilho com backoff (5 s, 15 s, 60 s). `401` → leva para `/login` sem apagar a outbox.
+**Gatilhos:** escrita local com debounce, evento `online`, retorno à aba visível, abertura do app e a cada 60 s enquanto a aba estiver visível. O backoff de erro é de 5 s, 15 s e 60 s. Respostas `429` seguem `Retry-After` quando disponível. Uma sessão expirada volta ao login e preserva a outbox. Respostas de sync iniciadas por uma sessão encerrada são descartadas.
 
 ## `POST /sync` no servidor
 
@@ -70,7 +71,7 @@ Para cada entidade, na ordem **exercises → workouts → sets** (respeita as FK
 4. Para `sets`, conferir que `workout_id` e `exercise_id` pertencem ao usuário (`foreign_owner` se não).
 5. Em toda escrita, `server_updated_at = now()` do servidor (microssegundos).
 
-Depois do push, o **pull**: linhas do usuário com `server_updated_at > cursor` (ou todas se `cursor` for `null`), limitadas a 1000 no total, ordenadas por `server_updated_at`. Se bater o limite, `has_more: true` e o `cursor` devolvido é o `server_updated_at` da última linha enviada; senão, o `cursor` é o `now()` capturado **antes** do pull.
+Depois do push, o **pull** seleciona as linhas do usuário com `server_updated_at > cursor`, ou parte do começo quando `cursor` é `null`. O banco ordena as chaves das três tabelas pelo carimbo e carrega os dados da página de até 1000 linhas, com uma linha extra para detectar a próxima página. A regra de empate e a folga do cursor abaixo definem o corte e o cursor devolvido.
 
 **Detalhes que o código garante (B-09):**
 
@@ -83,7 +84,7 @@ Depois do push, o **pull**: linhas do usuário com `server_updated_at > cursor` 
 - **Eco:** o pull devolve também as linhas que o próprio push acabou de escrever. É inofensivo (o cliente aplica se `updated_at >=`).
 - **Falha no banco:** rollback total e `500 internal_error`, sem estado parcial e sem vazar a mensagem do driver.
 - **Risco aceito (LWW puro):** um aparelho com relógio adiantado faz o `updated_at` dele vencer as edições seguintes daquela linha até o relógio real alcançá-lo.
-- **Orçamento de instruções (ADR-13):** cada instrução SQL custa 2 chamadas HTTP ao Turso. O `/sync` só pull usa 4 instruções e um push pequeno cerca de 8 (eram 7 e ~16), sem mudar nenhuma regra acima. Consulta nova no `/sync` precisa de justificativa; a telemetria (`db_stmts`, `docs/DEPLOY.md` §7) mostra a regressão.
+- **Orçamento de instruções (ADR-13):** cada instrução SQL custa 2 chamadas HTTP ao Turso. Um pull comum usa uma instrução para a página de dados, além da consulta da conta. A consulta adicional para fechar o corte e a confirmação de uma página seguinte são reservadas ao empate no limite. A telemetria (`db_stmts`, `docs/DEPLOY.md` §7) acompanha regressões.
 
 Tudo numa transação. A operação é idempotente: reenviar o mesmo lote não muda nada.
 

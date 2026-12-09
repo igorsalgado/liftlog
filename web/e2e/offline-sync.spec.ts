@@ -102,3 +102,32 @@ test('registers online and offline, syncs, and history and export agree', async 
   await expect(other.getByText('Remada curvada')).toBeVisible()
   await second.close()
 })
+
+test('keeps pending data with its owner when the session expires and the account changes', async ({ page, context }) => {
+  const owner = uniqueEmail('cache-owner')
+  await login(page, owner)
+  await goOffline(context, page)
+  await saveCard(page, { name: 'Treino pendente da conta original', category: 'peito', sets: [[8, 20]] })
+  await expect(flash(page)).toContainText('Exercício salvo')
+  await expect.poll(() => outboxCount(page)).toBeGreaterThan(0)
+
+  await context.clearCookies()
+  await goOnline(context)
+  await expect(page).toHaveURL(/\/login(?:\?|$)/)
+
+  await login(page, uniqueEmail('cache-other'))
+  await expect(page.getByText('Treino pendente da conta original', { exact: true })).toHaveCount(0)
+  expect(await outboxCount(page)).toBe(0)
+  const today = await pageToday(page)
+  expect(await serverWorkouts(page, today, today)).toEqual([])
+
+  // Expire the second test session so we can return to the original account on this device.
+  await context.clearCookies()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page).toHaveURL(/\/login(?:\?|$)/)
+  await login(page, owner)
+  await expect(page.getByText('Treino pendente da conta original', { exact: true })).toBeVisible()
+  await waitForSync(page)
+  const workouts = await serverWorkouts(page, today, today)
+  expect(workouts[0]?.exercises[0]?.name).toBe('Treino pendente da conta original')
+})
