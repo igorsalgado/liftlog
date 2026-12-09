@@ -2,9 +2,10 @@ from collections.abc import Callable
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.config import Settings
-from app.db import build_connect_args, create_db_engine, to_sqlalchemy_url
+from app.db import build_connect_args, create_db_engine, retry_read, to_sqlalchemy_url
 
 
 @pytest.mark.parametrize(
@@ -46,3 +47,56 @@ def test_connect_args_only_with_token(make_settings: Callable[..., Settings]) ->
 def test_engine_executes_on_temp_file(engine) -> None:  # type: ignore[no-untyped-def]
     with engine.connect() as connection:
         assert connection.execute(text("SELECT 1")).scalar() == 1
+
+
+def test_engine_has_no_pre_ping(engine) -> None:  # type: ignore[no-untyped-def]
+    # B-56: the probe cost 2 extra round trips per request over the HTTP driver.
+    assert engine.pool._pre_ping is False
+
+
+class _FlakySession:
+    def __init__(self) -> None:
+        self.rollbacks = 0
+
+    def rollback(self) -> None:
+        self.rollbacks += 1
+
+
+def _flaky(failures: int, error: Exception) -> tuple[Callable[[], str], list[int]]:
+    calls: list[int] = []
+
+    def operation() -> str:
+        calls.append(1)
+        if len(calls) <= failures:
+            raise error
+        return "ok"
+
+    return operation, calls
+
+
+@pytest.mark.parametrize(
+    "error", [ValueError("Hrana: connection refused"), DBAPIError("s", {}, OSError())]
+)
+def test_retry_read_retries_once_after_a_driver_failure(error: Exception) -> None:
+    session = _FlakySession()
+    operation, calls = _flaky(1, error)
+    assert retry_read(session, operation) == "ok"  # type: ignore[arg-type]
+    assert len(calls) == 2
+    assert session.rollbacks == 1
+
+
+def test_retry_read_gives_up_after_the_second_failure() -> None:
+    session = _FlakySession()
+    operation, calls = _flaky(5, ValueError("down"))
+    with pytest.raises(ValueError, match="down"):
+        retry_read(session, operation)  # type: ignore[arg-type]
+    assert len(calls) == 2
+
+
+def test_retry_read_does_not_retry_other_errors() -> None:
+    session = _FlakySession()
+    operation, calls = _flaky(5, RuntimeError("bug"))
+    with pytest.raises(RuntimeError):
+        retry_read(session, operation)  # type: ignore[arg-type]
+    assert len(calls) == 1
+    assert session.rollbacks == 0
