@@ -53,7 +53,11 @@ onMounted(async () => {
       reps: r.reps,
       weightKg: r.weightKg,
     }))
-  recordId.value = personalRecords(facts).get(props.item.exercise.id)?.id ?? null
+  const best = personalRecords(facts).get(props.item.exercise.id)
+  // Local sets have no `createdAt`: on a tie inside this slot, the earliest set holds the record.
+  const inSlot = best !== undefined && props.item.sets.some((s) => s.id === best.id)
+  const tied = inSlot && props.item.sets.find((s) => s.weightKg === best.weightKg && s.reps === best.reps)
+  recordId.value = tied ? tied.id : (best?.id ?? null)
 })
 
 const isChanged = (r: Row): boolean =>
