@@ -7,7 +7,6 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 **Produção:** https://meu-liftlog.vercel.app
 
 <p align="center">
-  <img src="docs/images/login.jpg" alt="Tela de login com o botão do Google" width="200">
   <img src="docs/images/treino.jpg" alt="Tela Treino com os exercícios do dia" width="200">
   <img src="docs/images/rp.jpg" alt="Tela RP com o ranking de desempenho por categoria" width="200">
 </p>
