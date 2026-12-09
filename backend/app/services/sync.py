@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, literal, select, union_all
 from sqlalchemy.orm import Session
 
 from app.core.ids import exercise_id, normalize, workout_id
@@ -70,7 +70,11 @@ class _ServerClock:
 
     def stamp(self) -> dt.datetime:
         if self._next is None:
-            latest = _latest_server_updated_at(self._session, self._user_id)
+            # No autoflush: this runs in the middle of mutating a row, and a flush here
+            # would emit the UPDATE in two pieces. Pending changes carry no stamp above
+            # what this clock hands out, so ignoring them cannot lower the maximum.
+            with self._session.no_autoflush:
+                latest = _latest_server_updated_at(self._session, self._user_id)
             self._next = (
                 self._now if latest is None or latest < self._now else latest + _MICROSECOND
             )
@@ -157,22 +161,31 @@ def _push_exercises(push: _Push, raws: list[Any]) -> None:
         rows.append(row)
 
     stored = _load(push.session, Exercise, {row.id for row in rows})
+    new: dict[str, dict[str, Any]] = {}
     for row in rows:
         current = stored.get(row.id)
-        if current is None:
-            current = Exercise(
-                id=row.id,
-                user_id=push.user_id,
-                name=row.name,
-                name_norm=normalize(row.name),
-                category=row.category,
-                created_at=push.now,
-                updated_at=row.updated_at,
-                server_updated_at=push.clock.stamp(),
-                deleted_at=row.deleted_at,
-            )
-            push.session.add(current)
-            stored[row.id] = current
+        pending = new.get(row.id)
+        if pending is not None:  # same id twice in the batch: newer `updated_at` wins
+            if row.updated_at > pending["updated_at"]:
+                pending.update(
+                    name=row.name,
+                    category=row.category,
+                    updated_at=row.updated_at,
+                    deleted_at=row.deleted_at,
+                    server_updated_at=push.clock.stamp(),
+                )
+        elif current is None:
+            new[row.id] = {
+                "id": row.id,
+                "user_id": push.user_id,
+                "name": row.name,
+                "name_norm": normalize(row.name),
+                "category": row.category,
+                "created_at": push.now,
+                "updated_at": row.updated_at,
+                "server_updated_at": push.clock.stamp(),
+                "deleted_at": row.deleted_at,
+            }
         elif current.user_id != push.user_id:
             push.reject("exercises", row.id, "foreign_owner")
         elif row.updated_at > current.updated_at:
@@ -181,6 +194,8 @@ def _push_exercises(push: _Push, raws: list[Any]) -> None:
             current.updated_at = row.updated_at
             current.deleted_at = row.deleted_at
             current.server_updated_at = push.clock.stamp()
+    if new:
+        _insert_many(push.session, Exercise, list(new.values()))
 
 
 def _push_workouts(push: _Push, raws: list[Any]) -> None:
@@ -195,77 +210,120 @@ def _push_workouts(push: _Push, raws: list[Any]) -> None:
         rows.append(row)
 
     stored = _load(push.session, Workout, {row.id for row in rows})
+    new: dict[str, dict[str, Any]] = {}
     for row in rows:
         current = stored.get(row.id)
-        if current is None:
-            current = Workout(
-                id=row.id,
-                user_id=push.user_id,
-                date=row.date,
-                created_at=push.now,
-                updated_at=row.updated_at,
-                server_updated_at=push.clock.stamp(),
-                deleted_at=row.deleted_at,
-            )
-            push.session.add(current)
-            stored[row.id] = current
+        pending = new.get(row.id)
+        if pending is not None:  # same id twice in the batch: newer `updated_at` wins
+            if row.updated_at > pending["updated_at"]:
+                pending.update(
+                    updated_at=row.updated_at,
+                    deleted_at=row.deleted_at,
+                    server_updated_at=push.clock.stamp(),
+                )
+        elif current is None:
+            new[row.id] = {
+                "id": row.id,
+                "user_id": push.user_id,
+                "date": row.date,
+                "created_at": push.now,
+                "updated_at": row.updated_at,
+                "server_updated_at": push.clock.stamp(),
+                "deleted_at": row.deleted_at,
+            }
         elif current.user_id != push.user_id:
             push.reject("workouts", row.id, "foreign_owner")
         elif row.updated_at > current.updated_at:
             current.updated_at = row.updated_at
             current.deleted_at = row.deleted_at
             current.server_updated_at = push.clock.stamp()
+    if new:
+        _insert_many(push.session, Workout, list(new.values()))
 
 
-def _owned_ids[M: (Exercise, Workout)](
-    session: Session, model: type[M], user_id: str, ids: set[str]
-) -> set[str]:
-    if not ids:
-        return set()
-    query = select(model.id).where(model.user_id == user_id, model.id.in_(ids))
-    return set(session.scalars(query))
+def _owned_ids(
+    session: Session, user_id: str, workout_ids: set[str], exercise_ids: set[str]
+) -> tuple[set[str], set[str]]:
+    """IDs of the user's own workouts and exercises among the given ones, in one query."""
+    parts = []
+    if workout_ids:
+        parts.append(
+            select(literal("w").label("kind"), Workout.id.label("id")).where(
+                Workout.user_id == user_id, Workout.id.in_(workout_ids)
+            )
+        )
+    if exercise_ids:
+        parts.append(
+            select(literal("e").label("kind"), Exercise.id.label("id")).where(
+                Exercise.user_id == user_id, Exercise.id.in_(exercise_ids)
+            )
+        )
+    if not parts:
+        return set(), set()
+    found = session.execute(union_all(*parts) if len(parts) > 1 else parts[0]).all()
+    return (
+        {row.id for row in found if row.kind == "w"},
+        {row.id for row in found if row.kind == "e"},
+    )
 
 
 def _push_sets(push: _Push, raws: list[Any]) -> None:
     rows = [row for raw in raws if (row := push.parse(SetRow, "sets", raw)) is not None]
+    if not rows:
+        return
 
-    # Make this batch's own exercises/workouts visible, so a set may point at a parent
-    # created in the same request. Parents the user does not own, or that do not exist,
-    # are indistinguishable on purpose (both `foreign_owner`): no existence oracle.
-    push.session.flush()
-    owned_workouts = _owned_ids(
-        push.session, Workout, push.user_id, {row.workout_id for row in rows}
-    )
-    owned_exercises = _owned_ids(
-        push.session, Exercise, push.user_id, {row.exercise_id for row in rows}
+    # New exercises/workouts of this batch were already INSERTed (the earlier steps run
+    # their statements immediately), so a set may point at a parent created in the same
+    # request. Parents the user does not own, or that do not exist, are indistinguishable
+    # on purpose (both `foreign_owner`): no existence oracle.
+    owned_workouts, owned_exercises = _owned_ids(
+        push.session,
+        push.user_id,
+        {row.workout_id for row in rows},
+        {row.exercise_id for row in rows},
     )
 
     stored = _load(push.session, WorkoutSet, {row.id for row in rows})
+    new: dict[str, dict[str, Any]] = {}  # rows to INSERT, in one statement, at the end
     for row in rows:
         current = stored.get(row.id)
+        pending = new.get(row.id)
         foreign_row = current is not None and current.user_id != push.user_id
         foreign_parent = row.workout_id not in owned_workouts or (
             row.exercise_id not in owned_exercises
         )
         if foreign_row or foreign_parent:
             push.reject("sets", row.id, "foreign_owner")
+        elif current is None and pending is None:
+            new[row.id] = {
+                "id": row.id,
+                "user_id": push.user_id,
+                "workout_id": row.workout_id,
+                "exercise_id": row.exercise_id,
+                "exercise_order": row.exercise_order,
+                "set_number": row.set_number,
+                "reps": row.reps,
+                "weight_kg": row.weight_kg,
+                "created_at": push.now,
+                "updated_at": row.updated_at,
+                "server_updated_at": push.clock.stamp(),
+                "deleted_at": row.deleted_at,
+            }
         elif current is None:
-            current = WorkoutSet(
-                id=row.id,
-                user_id=push.user_id,
-                workout_id=row.workout_id,
-                exercise_id=row.exercise_id,
-                exercise_order=row.exercise_order,
-                set_number=row.set_number,
-                reps=row.reps,
-                weight_kg=row.weight_kg,
-                created_at=push.now,
-                updated_at=row.updated_at,
-                server_updated_at=push.clock.stamp(),
-                deleted_at=row.deleted_at,
-            )
-            push.session.add(current)
-            stored[row.id] = current
+            # Same id twice in the batch: the newer `updated_at` wins, as for stored rows.
+            assert pending is not None
+            if row.updated_at > pending["updated_at"]:
+                pending.update(
+                    workout_id=row.workout_id,
+                    exercise_id=row.exercise_id,
+                    exercise_order=row.exercise_order,
+                    set_number=row.set_number,
+                    reps=row.reps,
+                    weight_kg=row.weight_kg,
+                    updated_at=row.updated_at,
+                    deleted_at=row.deleted_at,
+                    server_updated_at=push.clock.stamp(),
+                )
         elif row.updated_at > current.updated_at:
             current.workout_id = row.workout_id
             current.exercise_id = row.exercise_id
@@ -276,6 +334,8 @@ def _push_sets(push: _Push, raws: list[Any]) -> None:
             current.updated_at = row.updated_at
             current.deleted_at = row.deleted_at
             current.server_updated_at = push.clock.stamp()
+    if new:
+        _insert_many(push.session, WorkoutSet, list(new.values()))
 
 
 def _final_cursor(cursor: dt.datetime | None, now: dt.datetime) -> dt.datetime:
@@ -285,14 +345,24 @@ def _final_cursor(cursor: dt.datetime | None, now: dt.datetime) -> dt.datetime:
 
 
 def _latest_server_updated_at(session: Session, user_id: str) -> dt.datetime | None:
-    latest: list[dt.datetime] = []
-    for model in (Exercise, Workout, WorkoutSet):
-        value = session.scalar(
-            select(func.max(model.server_updated_at)).where(model.user_id == user_id)
+    """Greatest `server_updated_at` over the user's three tables, in one statement."""
+
+    def top(model: type[_Model]) -> Any:
+        return (
+            select(func.max(model.server_updated_at))
+            .where(model.user_id == user_id)
+            .scalar_subquery()
         )
-        if value is not None:
-            latest.append(value)
+
+    row = session.execute(select(top(Exercise), top(Workout), top(WorkoutSet))).one()
+    latest = [value for value in row if value is not None]
     return max(latest) if latest else None
+
+
+def _insert_many(session: Session, model: type[_Model], values: list[dict[str, Any]]) -> None:
+    """One multi-row INSERT (the driver spends 2 round trips per statement, not per row)."""
+    for start in range(0, len(values), MAX_BATCH_ROWS):
+        session.execute(insert(model).values(values[start : start + MAX_BATCH_ROWS]))
 
 
 # --- pull ---------------------------------------------------------------------------
@@ -314,11 +384,7 @@ def _pull(session: Session, user_id: str, cursor: dt.datetime | None) -> _Pulled
     inside a group, the whole group is sent (the page may exceed the limit). Otherwise
     the next `> cursor` would skip the rest of the group.
     """
-    models: tuple[type[Exercise] | type[Workout] | type[WorkoutSet], ...] = (
-        Exercise,
-        Workout,
-        WorkoutSet,
-    )
+    models: tuple[Any, ...] = (Exercise, Workout, WorkoutSet)
 
     def newer(model: Any) -> Any:
         conditions = [model.user_id == user_id]
@@ -326,41 +392,58 @@ def _pull(session: Session, user_id: str, cursor: dt.datetime | None) -> _Pulled
             conditions.append(model.server_updated_at > cursor)
         return conditions
 
-    # Only timestamps first: cheap, and enough to find where the page ends.
-    stamps: list[dt.datetime] = []
-    for model in models:
-        stamps.extend(
+    # One query per table (3 statements in the common case): the first PULL_LIMIT + 1 rows
+    # of each, in order. When the total fits in the limit that is already the whole answer.
+    fetched: dict[Any, list[Any]] = {
+        model: list(
             session.scalars(
-                select(model.server_updated_at)
+                select(model)
                 .where(*newer(model))
-                .order_by(model.server_updated_at)
+                .order_by(model.server_updated_at, model.id)
                 .limit(PULL_LIMIT + 1)
             )
         )
-    stamps.sort()
-
-    cut: dt.datetime | None = None
-    has_more = False
-    if len(stamps) > PULL_LIMIT:
-        cut = stamps[PULL_LIMIT - 1]
-        has_more = any(
-            session.scalar(
-                select(model.id).where(*newer(model), model.server_updated_at > cut).limit(1)
-            )
-            is not None
-            for model in models
+        for model in models
+    }
+    stamps = sorted(row.server_updated_at for rows in fetched.values() for row in rows)
+    if len(stamps) <= PULL_LIMIT:
+        return _Pulled(
+            exercises=fetched[Exercise],
+            workouts=fetched[Workout],
+            sets=fetched[WorkoutSet],
+            has_more=False,
+            last_server_updated_at=dt.datetime.min.replace(tzinfo=dt.UTC),
         )
 
-    def page(model: Any) -> list[Any]:
-        query = select(model).where(*newer(model))
-        if cut is not None:
-            query = query.where(model.server_updated_at <= cut)
-        return list(session.scalars(query.order_by(model.server_updated_at, model.id)))
+    # Over the limit: cut at the PULL_LIMIT-th timestamp, never splitting a group of rows
+    # that share it. A table whose fetch was itself truncated inside that group is reloaded
+    # up to the cut (rare); otherwise the fetched rows are filtered in memory.
+    cut = stamps[PULL_LIMIT - 1]
+    pages: dict[Any, list[Any]] = {}
+    has_more = False
+    for model, rows in fetched.items():
+        if len(rows) > PULL_LIMIT and rows[-1].server_updated_at <= cut:
+            pages[model] = list(
+                session.scalars(
+                    select(model)
+                    .where(*newer(model), model.server_updated_at <= cut)
+                    .order_by(model.server_updated_at, model.id)
+                )
+            )
+            has_more = has_more or (
+                session.scalar(
+                    select(model.id).where(*newer(model), model.server_updated_at > cut).limit(1)
+                )
+                is not None
+            )
+        else:
+            pages[model] = [row for row in rows if row.server_updated_at <= cut]
+            has_more = has_more or len(pages[model]) < len(rows)
 
     return _Pulled(
-        exercises=page(Exercise),
-        workouts=page(Workout),
-        sets=page(WorkoutSet),
+        exercises=pages[Exercise],
+        workouts=pages[Workout],
+        sets=pages[WorkoutSet],
         has_more=has_more,
-        last_server_updated_at=cut or dt.datetime.min.replace(tzinfo=dt.UTC),
+        last_server_updated_at=cut,
     )
