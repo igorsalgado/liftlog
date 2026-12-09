@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ExerciseCard, { type CardDraft, type CardResult } from '@/components/treino/ExerciseCard.vue'
 import ExerciseItem from '@/components/treino/ExerciseItem.vue'
 import PlannerBar from '@/components/treino/PlannerBar.vue'
+import RepeatWorkout from '@/components/treino/RepeatWorkout.vue'
 import SyncChip from '@/components/treino/SyncChip.vue'
 import { buildEntries, planErrorMessage, type DayEntry } from '@/components/treino/planEntries'
 import { useFlash } from '@/composables/useFlash'
@@ -16,6 +17,7 @@ import {
 } from '@/db/repositories'
 import {
   listPlan,
+  MAX_DAY_EXERCISES,
   movePlanned,
   nextOrder,
   PlanError,
@@ -26,6 +28,7 @@ import {
   restorePlanned,
   undoRegisterSet,
 } from '@/db/plan'
+import { listRepeatSources, repeatWorkout, undoRepeat, type RepeatSource } from '@/db/repeatWorkout'
 import { currentUserId, listExercises, pendingCount } from '@/db/treinoQueries'
 import type { DayExercise, DayView, ExerciseRecord, PlanRecord } from '@/db/types'
 import type { Category } from '@/domain/categories'
@@ -50,6 +53,8 @@ const userId = ref<string | null>(null)
 const day = ref<DayView | null>(null)
 const planned = ref<PlanRecord[]>([])
 const plannerOpen = ref(false)
+const repeatSources = ref<RepeatSource[]>([])
+const repeating = ref(false)
 const organizing = ref(false)
 const announcement = ref('')
 const doneButton = ref<HTMLButtonElement | null>(null)
@@ -97,6 +102,58 @@ async function load() {
   exercises.value = loadedExercises
   const last = entries.value.at(-1)
   if (last) lastCategory.value = last.category
+  repeatSources.value = await listRepeatSources(today).catch(() => [])
+}
+
+const pluralEx = (n: number) => `${n} ${n === 1 ? 'exercício' : 'exercícios'}`
+
+async function onRepeat(source: RepeatSource) {
+  if (!userId.value || repeating.value) return
+  repeating.value = true
+  try {
+    const wasEmpty = entries.value.length === 0
+    const result = await repeatWorkout({
+      userId: userId.value,
+      date: today,
+      sourceWorkoutId: source.workoutId,
+    })
+    const count = result.added.length
+    if (count === 0) {
+      flash.info('Todos os exercícios desse treino já estão no treino de hoje.')
+      return
+    }
+    await load()
+    if (wasEmpty) {
+      closeCard()
+      plannerOpen.value = false
+      const first = entries.value.find((e) => e.kind === 'planned') ?? entries.value[0]
+      if (first) {
+        expandedKey.value = first.key
+        autofocusKey.value = first.key
+      }
+    }
+    let message = `${pluralEx(count)} ${count === 1 ? 'adicionado' : 'adicionados'} ao plano.`
+    if (result.skippedLimit > 0) {
+      message = `Entraram ${pluralEx(count)}. Limite de ${MAX_DAY_EXERCISES} no treino de hoje; ${result.skippedLimit} ficaram de fora.`
+    } else if (result.skippedDuplicate > 0) {
+      message = `${pluralEx(count)} ${count === 1 ? 'adicionado' : 'adicionados'}. ${result.skippedDuplicate} já ${result.skippedDuplicate === 1 ? 'estava' : 'estavam'} no treino.`
+    }
+    flash.success(message, {
+      action: {
+        label: 'Desfazer',
+        run: async () => {
+          const kept = userId.value ? await undoRepeat(result.added, userId.value) : 0
+          await load()
+          if (kept > 0) flash.info(`${pluralEx(kept)} já tinham séries e ficaram.`)
+          if (entries.value.length === 0) await openNew()
+        },
+      },
+    })
+  } catch {
+    flash.error('Não foi possível trazer o treino. Tente de novo.')
+  } finally {
+    repeating.value = false
+  }
 }
 
 async function openNew() {
@@ -417,6 +474,13 @@ onBeforeUnmount(() => {
         :submit="addPlanned"
         @done="closePlanner"
       />
+      <RepeatWorkout
+        v-if="plannerOpen"
+        variant="planner"
+        :sources="repeatSources"
+        :busy="repeating"
+        @pick="onRepeat"
+      />
 
       <div v-if="plannedEntries.length > 0 && !card && !plannerOpen" class="treino__listbar">
         <button
@@ -478,6 +542,7 @@ onBeforeUnmount(() => {
       />
 
       <div v-if="entries.length === 0 && !plannerOpen" class="treino__empty">
+        <RepeatWorkout variant="empty" :sources="repeatSources" :busy="repeating" @pick="onRepeat" />
         <p class="treino__hint">Prefere montar a lista antes de começar?</p>
         <button type="button" class="treino__secondary" @click="openPlanner">Planejar treino</button>
       </div>
