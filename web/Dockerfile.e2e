@@ -1,0 +1,16 @@
+# End-to-end runner: the official Playwright image (browsers and system libs included) plus the
+# project dependencies. The image tag and @playwright/test in package.json must be the same
+# version; the build fails otherwise. To upgrade, change both (and this default) together.
+ARG PLAYWRIGHT_VERSION=1.65.2
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+
+ARG PLAYWRIGHT_VERSION
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci
+RUN test "$(node -p "require('@playwright/test/package.json').version")" = "${PLAYWRIGHT_VERSION}" \
+  || { echo "@playwright/test in package.json differs from the image (${PLAYWRIGHT_VERSION})"; exit 1; }
+
+# The source tree is mounted at /app (see docker-compose.yml, service e2e).
+CMD ["npx", "playwright", "test"]

@@ -35,3 +35,29 @@ python docs/reference/export_reference.py shared/fixtures/workouts_multi.json 20
 ## Testes obrigatórios de isolamento
 
 Para cada rota com dados: criar usuário A e B, popular A, chamar como B → nada de A aparece; tentar alterar ID de A como B → `404` ou `rejected: foreign_owner`.
+
+## Ponta a ponta (Playwright)
+
+`make e2e` sobe uma stack própria e descartável (perfil `e2e` do Compose: `db-e2e` em tmpfs, `api-e2e` com `DEV_LOGIN_ENABLED`, `web-e2e` com o Vite) e roda o Playwright no serviço `e2e`, que usa a imagem oficial `mcr.microsoft.com/playwright` (`web/Dockerfile.e2e`). Nada toca o banco do `make dev` nem depende do `.env`. Ao fim a stack é derrubada com os volumes, e o código de saída é o do Playwright.
+
+- **Versão:** o `@playwright/test` do `web/package.json` e a tag da imagem (`ARG PLAYWRIGHT_VERSION` em `web/Dockerfile.e2e`) têm de ser a mesma versão; o build da imagem falha se divergirem. Para atualizar, troque os dois (`docker compose run --rm web npm i -D --save-exact @playwright/test@<versão>`).
+- **Perfil do dispositivo:** Chromium, viewport 390×844, toque, `pt-BR`, fuso `America/Sao_Paulo` (`web/e2e/device.ts`). Sem service worker (o Vite de desenvolvimento não tem), então o modo avião é `context.setOffline(true)` e os testes carregam todas as telas antes de ficar offline (`warmUp`).
+- **Isolamento:** cada teste entra por `/login?dev` com um e-mail único, então os testes não dependem uns dos outros. Rodam com 1 worker de propósito: com vários usuários sincronizando ao mesmo tempo o libSQL server estourou `TRANSACTION_TIMEOUT` e a api passou a responder 503 até ser reiniciada; com 1 worker, 36 execuções seguidas passaram.
+- **Dados antigos:** os treinos passados são gravados pelo próprio repositório do app (`saveExercise`, via `import()` do módulo servido pelo Vite) e seguem pela outbox, como um registro real. Os testes preferem localizar por papel e rótulo (`getByRole`, `getByLabel`).
+- **Relatórios:** `web/playwright-report` e `web/test-results` (traces e capturas das falhas); estão no `.gitignore`. O CI os anexa quando o job falha.
+- **Rodar só um arquivo, com a stack já no ar:**
+
+```bash
+docker compose --profile e2e up -d --wait web-e2e
+docker compose --profile e2e run --rm -T e2e npx playwright test performance
+docker compose --profile e2e down --volumes --remove-orphans
+```
+
+| Arquivo (`web/e2e/`) | Tarefa | O que cobre |
+| --- | --- | --- |
+| `offline-sync.spec.ts` | B-22 | Login dev, registrar, modo avião, registrar, voltar a rede, sync, histórico, export (texto exato e igual ao do servidor), segundo aparelho |
+| `plan-offline.spec.ts` | B-34 | Plano offline (planejar, reordenar, remover) não muda export, histórico, RP, treino gravado nem o servidor; não gera pendência |
+| `repeat-workout.spec.ts` | B-45 | Repetir último treino offline, Desfazer, "Outros treinos", duplicados |
+| `new-record.spec.ts` | B-45 | "Novo RP!" com o % da categoria nos dois caminhos (série e OK do card), sem aviso em empate, primeira vez ou 0 kg |
+| `edit-history.spec.ts` | B-45 | Editar e apagar série no Histórico offline, Desfazer, confirmação, sync e segundo aparelho |
+| `performance.spec.ts` | B-45 | Ranking do Desempenho (exemplo do dono), chips de período, tabela, e o ranking mudando depois de registrar e de editar |
