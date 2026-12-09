@@ -11,7 +11,8 @@ from app.auth.google import GoogleIdentity, verify_google_token
 from app.auth.session import COOKIE_NAME, read_session_token
 from app.config import Settings, get_settings
 from app.core.errors import ApiError
-from app.db import get_session
+from app.core.telemetry import set_user_id
+from app.db import get_session, retry_read
 from app.models import User
 
 GoogleVerifier = Callable[[str], GoogleIdentity]
@@ -28,9 +29,10 @@ def current_user(
     token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
 ) -> User:
     user_id = read_session_token(token, settings)
-    user = db.get(User, user_id)
+    user = retry_read(db, lambda: db.get(User, user_id))
     if user is None:  # account deleted after the cookie was issued
         raise ApiError(401, "not_authenticated", "Não autenticado.")
+    set_user_id(user.id)
     return user
 
 

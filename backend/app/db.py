@@ -4,14 +4,16 @@ The engine is created lazily so the app can be imported without a configured dat
 """
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.core.telemetry import install_statement_counter
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +59,12 @@ def create_db_engine(settings: Settings) -> Engine:
     engine = create_engine(
         to_sqlalchemy_url(settings.database_url),
         connect_args=build_connect_args(settings),
-        pool_pre_ping=True,
+        # No pre-ping: the HTTP driver keeps no connection state worth probing, and the probe
+        # cost 2 extra round trips per request (B-56). A failed first read is retried instead.
+        pool_pre_ping=False,
     )
     event.listen(engine, "connect", enable_foreign_keys)
+    install_statement_counter(engine)
     return engine
 
 
@@ -83,3 +88,18 @@ def get_session() -> Iterator[Session]:
     """One session per request, always closed at the end."""
     with _LazyEngineSession(expire_on_commit=False) as session:
         yield session
+
+
+def retry_read[T](session: Session, operation: Callable[[], T]) -> T:
+    """Run a read-only `operation`, retrying once if the driver fails (B-56).
+
+    Replaces `pool_pre_ping`: a transient connection failure on the first read of a request
+    is retried after a rollback. Never use it around writes. The libSQL driver reports
+    connection failures as a bare `ValueError`, not as a DBAPI error, so both are caught.
+    """
+    try:
+        return operation()
+    except (DBAPIError, ValueError) as exc:
+        logger.warning("Read failed (%s); retrying once", type(exc).__name__)
+        session.rollback()
+        return operation()
