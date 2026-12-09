@@ -4,15 +4,28 @@ Kept free of FastAPI so it can be reused and replaced in tests through the
 `get_google_verifier` dependency (see `app.auth.deps`).
 """
 
+import importlib
 import logging
 from dataclasses import dataclass
-
-from google.auth.transport import requests as google_requests
-from google.oauth2 import id_token
+from typing import Any
 
 from app.core.errors import ApiError
 
 logger = logging.getLogger(__name__)
+
+# `google-auth` pulls in `requests` and the crypto stack (hundreds of ms of import time),
+# and only `/auth/google` needs it. It is imported on first use (cold start, B-59); the
+# module attributes below stay reachable for tests that patch `google.id_token`.
+_LAZY = {
+    "id_token": "google.oauth2.id_token",
+    "google_requests": "google.auth.transport.requests",
+}
+
+
+def __getattr__(name: str) -> Any:
+    if name in _LAZY:
+        return importlib.import_module(_LAZY[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 @dataclass(frozen=True)
@@ -39,6 +52,8 @@ def verify_google_token(credential: str, client_id: str) -> GoogleIdentity:
         logger.error("GOOGLE_CLIENT_ID is not configured; Google login is unavailable")
         raise ApiError(503, "google_not_configured", "Login com Google indisponível.")
     try:
+        id_token = importlib.import_module(_LAZY["id_token"])
+        google_requests = importlib.import_module(_LAZY["google_requests"])
         claims = id_token.verify_oauth2_token(
             credential, google_requests.Request(), audience=client_id
         )

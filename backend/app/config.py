@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = Field(default=60, ge=1)
     allowed_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
     dev_login_enabled: bool = False
+    # Expose `Server-Timing` (db/total) outside non-production environments too.
+    server_timing: bool = False
     version: str = Field(
         default="dev",
         validation_alias=AliasChoices("GIT_SHA", "VERCEL_GIT_COMMIT_SHA", "version"),
