@@ -3,7 +3,7 @@
 // Rendered by `components/FlashMessage.vue`, mounted once in App.vue.
 import { readonly, shallowRef } from 'vue'
 
-export type FlashKind = 'success' | 'error' | 'info'
+export type FlashKind = 'success' | 'error' | 'info' | 'record'
 
 export interface FlashAction {
   label: string
@@ -12,6 +12,8 @@ export interface FlashAction {
 
 export interface FlashOptions {
   action?: FlashAction
+  /** Second line of text (used by `record`). */
+  detail?: string
   /** Overrides the default duration (ms). */
   durationMs?: number
 }
@@ -20,6 +22,7 @@ export interface FlashState {
   id: number
   kind: FlashKind
   message: string
+  detail?: string
   action?: FlashAction
 }
 
@@ -36,8 +39,8 @@ export function dismissFlash(): void {
 
 function show(kind: FlashKind, message: string, options: FlashOptions = {}): void {
   clearTimeout(timer)
-  const { action } = options
-  current.value = { id: ++counter, kind, message, ...(action ? { action } : {}) }
+  const { action, detail } = options
+  current.value = { id: ++counter, kind, message, ...(detail ? { detail } : {}), ...(action ? { action } : {}) }
   const duration =
     options.durationMs ??
     (kind === 'error' ? FLASH_MS.error : action ? FLASH_MS.action : FLASH_MS.plain)
@@ -55,6 +58,7 @@ export const flash = {
   success: (message: string, options?: FlashOptions) => show('success', message, options),
   error: (message: string, options?: FlashOptions) => show('error', message, options),
   info: (message: string, options?: FlashOptions) => show('info', message, options),
+  record: (message: string, options?: FlashOptions) => show('record', message, options),
 }
 
 export function useFlash() {
