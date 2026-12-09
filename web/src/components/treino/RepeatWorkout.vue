@@ -1,0 +1,182 @@
+<script setup lang="ts">
+import { computed, nextTick, ref } from 'vue'
+import type { RepeatSource } from '@/db/repeatWorkout'
+
+const props = defineProps<{
+  /** Most recent first; `[0]` is "the last workout". Renders nothing when empty. */
+  sources: RepeatSource[]
+  /** `empty`: day without items (subtitle + secondary buttons); `planner`: compact, under the bar. */
+  variant: 'empty' | 'planner'
+  busy: boolean
+}>()
+const emit = defineEmits<{ pick: [source: RepeatSource] }>()
+
+const picking = ref(false)
+const list = ref<HTMLUListElement | null>(null)
+const othersButton = ref<HTMLButtonElement | null>(null)
+
+const last = computed(() => props.sources[0])
+const dayLabel = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
+const countLabel = (n: number) => `${n} ${n === 1 ? 'exercício' : 'exercícios'}`
+const subtitle = computed(() =>
+  last.value ? `${last.value.title} · ${countLabel(last.value.exercises.length)}` : '',
+)
+
+async function openPicker() {
+  picking.value = true
+  await nextTick()
+  list.value?.querySelector<HTMLButtonElement>('button')?.focus()
+}
+
+async function closePicker() {
+  picking.value = false
+  await nextTick()
+  othersButton.value?.focus()
+}
+
+function choose(source: RepeatSource) {
+  picking.value = false
+  emit('pick', source)
+}
+</script>
+
+<template>
+  <section v-if="last" class="repeat" :class="`repeat--${variant}`" aria-label="Repetir treino anterior">
+    <button
+      v-if="variant === 'empty'"
+      type="button"
+      class="repeat__main"
+      :disabled="busy"
+      @click="choose(last)"
+    >
+      <span class="repeat__title">Repetir treino de {{ dayLabel(last.date) }}</span>
+      <span class="repeat__subtitle">{{ subtitle }}</span>
+    </button>
+    <button
+      v-else
+      type="button"
+      class="repeat__main repeat__main--compact"
+      :disabled="busy"
+      :aria-label="`Trazer do último treino: ${subtitle}, de ${dayLabel(last.date)}`"
+      @click="choose(last)"
+    >
+      Trazer do último treino
+    </button>
+
+    <button
+      v-if="sources.length > 1 && !picking"
+      ref="othersButton"
+      type="button"
+      class="repeat__others"
+      :disabled="busy"
+      @click="openPicker"
+    >
+      Outros treinos
+    </button>
+
+    <div v-if="picking" class="repeat__picker" role="group" aria-label="Outros treinos" @keydown.esc="closePicker">
+      <ul ref="list" class="repeat__list">
+        <li v-for="source in sources" :key="source.workoutId">
+          <button type="button" class="repeat__option" @click="choose(source)">
+            <span class="repeat__option-title">{{ source.title }}</span>
+            <span class="repeat__option-meta">
+              {{ dayLabel(source.date) }} · {{ source.exercises.length }} ex.
+            </span>
+          </button>
+        </li>
+      </ul>
+      <button type="button" class="repeat__close" @click="closePicker">Fechar</button>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.repeat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.repeat__main,
+.repeat__others,
+.repeat__close {
+  min-height: 54px;
+  border: 1.5px dashed var(--border-input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.repeat__main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 12px;
+}
+
+.repeat__main--compact {
+  flex-direction: row;
+}
+
+.repeat__main:disabled,
+.repeat__others:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.repeat__subtitle {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: center;
+}
+
+.repeat__picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.repeat__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repeat__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.repeat__option-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+</style>
