@@ -28,12 +28,15 @@ import {
   restorePlanned,
   undoRegisterSet,
 } from '@/db/plan'
+import { categoryProgressFor } from '@/db/performanceQueries'
 import { listRepeatSources, repeatWorkout, undoRepeat, type RepeatSource } from '@/db/repeatWorkout'
+import { saveExerciseWithRecords, type NewRecordInfo } from '@/db/saveWithRecords'
 import { currentUserId, listExercises, pendingCount } from '@/db/treinoQueries'
 import type { DayExercise, DayView, ExerciseRecord, PlanRecord } from '@/db/types'
-import type { Category } from '@/domain/categories'
+import { categoryTitle, type Category } from '@/domain/categories'
 import { exerciseId, newSetId, workoutId } from '@/domain/ids'
 import { normalize } from '@/domain/normalize'
+import { formatWeight } from '@/domain/weight'
 import { workoutTitle } from '@/domain/workoutTitle'
 
 const DEFAULT_CATEGORY: Category = 'peito'
@@ -258,6 +261,33 @@ function toggle(key: string) {
   expandedKey.value = expandedKey.value === key ? null : key
 }
 
+function percentText(fraction: number): string {
+  const value = Math.abs(fraction * 100)
+    .toFixed(1)
+    .replace('.', ',')
+  return `${fraction < 0 ? '−' : '+'}${value}%`
+}
+
+/** "Novo RP!" flash; the category progress is read after the commit (null: no percentage). */
+async function flashRecord(record: NewRecordInfo, options: Parameters<typeof flash.record>[1]) {
+  let progress: number | null = null
+  try {
+    progress = await categoryProgressFor(record.category, { days: 90 })
+  } catch {
+    progress = null
+  }
+  const title = categoryTitle(record.category)
+  flash.record(
+    progress === null
+      ? `Novo RP! · ${title}`
+      : `Novo RP! · ${title} ${percentText(progress)} no período (90 dias)`,
+    {
+      ...options,
+      detail: `${record.exerciseName} ${formatWeight(record.newKg)} kg (antes ${formatWeight(record.previousKg)} kg)`,
+    },
+  )
+}
+
 async function onRegister(entry: DayEntry, reps: number, weightKg: number): Promise<boolean> {
   if (!userId.value) return false
   try {
@@ -269,7 +299,7 @@ async function onRegister(entry: DayEntry, reps: number, weightKg: number): Prom
       weightKg,
     })
     await load()
-    flash.success(`Série ${result.setNumber} registrada.`, {
+    const undo = {
       action: {
         label: 'Desfazer',
         run: async () => {
@@ -277,7 +307,9 @@ async function onRegister(entry: DayEntry, reps: number, weightKg: number): Prom
           await load()
         },
       },
-    })
+    }
+    if (result.record) await flashRecord(result.record, undo)
+    else flash.success(`Série ${result.setNumber} registrada.`, undo)
     return true
   } catch (error) {
     if (error instanceof PlanError) {
@@ -359,7 +391,7 @@ async function onSave(result: CardResult) {
   if (!open || !userId.value || !currentWorkoutId.value) return
   const wid = currentWorkoutId.value
   const previousIds = open.previous?.sets.map((s) => s.id) ?? []
-  await saveExercise({
+  const record = await saveExerciseWithRecords({
     exercise: {
       id: exerciseId(userId.value, result.name),
       name: result.name,
@@ -381,7 +413,23 @@ async function onSave(result: CardResult) {
   const { previous, exerciseOrder } = open
   closeCard()
   await load()
-  if (previous) {
+  if (record) {
+    const undo = previous
+      ? (() => {
+          const restore = snapshot(previous)
+          return () => saveExercise(restore)
+        })()
+      : () => removeExerciseFromDay(wid, exerciseOrder)
+    await flashRecord(record, {
+      action: {
+        label: 'Desfazer',
+        run: async () => {
+          await undo()
+          await load()
+        },
+      },
+    })
+  } else if (previous) {
     const restore = snapshot(previous)
     showUndo('Exercício atualizado', () => saveExercise(restore))
   } else {

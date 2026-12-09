@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TabIcon from '@/components/TabIcon.vue'
 import { useFlash } from '@/composables/useFlash'
 
 const { current, dismiss, runAction } = useFlash()
@@ -13,7 +14,11 @@ const { current, dismiss, runAction } = useFlash()
       :class="`flash--${current.kind}`"
       :role="current.kind === 'error' ? 'alert' : 'status'"
     >
-      <span class="flash__text">{{ current.message }}</span>
+      <TabIcon v-if="current.kind === 'record'" name="trophy" :active="false" class="flash__icon" />
+      <span class="flash__text">
+        {{ current.message }}
+        <span v-if="current.detail" class="flash__detail">{{ current.detail }}</span>
+      </span>
       <button
         v-if="current.action"
         type="button"
@@ -65,8 +70,23 @@ const { current, dismiss, runAction } = useFlash()
   animation: flash-in 0.18s ease-out;
 }
 
-.flash--success {
+.flash--success,
+.flash--record {
   border-color: var(--accent);
+}
+
+.flash .flash__icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.flash__detail {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .flash--error {
