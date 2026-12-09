@@ -4,13 +4,16 @@ The engine is created lazily so the app can be imported without a configured dat
 """
 
 import logging
+import time
 from collections.abc import Callable, Iterator
 from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import Engine, create_engine, event
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.engine import ExceptionContext
+from sqlalchemy.exc import DBAPIError, DisconnectionError
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
 from app.config import Settings, get_settings
 from app.core.telemetry import install_statement_counter
@@ -53,17 +56,72 @@ def enable_foreign_keys(dbapi_connection: Any, _record: Any = None) -> None:
         cursor.close()
 
 
+# libSQL (Hrana) failures that leave the connection unusable. The driver raises them as a bare
+# `ValueError`, which SQLAlchemy does not recognise as a disconnect on its own.
+_DEAD_CONNECTION_MARKERS = (
+    "STREAM_EXPIRED",
+    "TRANSACTION_TIMEOUT",
+    "stream error",
+    "stream has expired",
+    "Hrana: `http error",
+    "Hrana: `api error",
+    "connection reset",
+    "Connection refused",
+)
+
+
+def is_dead_connection_error(error: BaseException) -> bool:
+    """True when the libSQL connection must be thrown away instead of reused."""
+    message = str(error)
+    return any(marker in message for marker in _DEAD_CONNECTION_MARKERS)
+
+
+def _invalidate_dead_connections(context: ExceptionContext) -> None:
+    """Mark libSQL stream failures as disconnects so the pool replaces the connection.
+
+    Without this, a connection whose server-side stream expired or whose transaction timed out
+    stays in the pool and every later request on it fails until the process restarts.
+    """
+    if is_dead_connection_error(context.original_exception):
+        context.is_disconnect = True
+
+
+# The libSQL server expires an idle Hrana stream after about 10 s, and the driver does not
+# reopen it: the next statement fails with STREAM_EXPIRED. Connections idle for longer than
+# this are replaced at checkout, which costs one reconnect only after a quiet period.
+MAX_IDLE_SECONDS = 5.0
+_LAST_USED = "liftlog_last_used"
+
+
+def _mark_returned(_dbapi_connection: Any, record: Any) -> None:
+    record.info[_LAST_USED] = time.monotonic()
+
+
+def _drop_if_idle(_dbapi_connection: Any, record: Any, _proxy: Any) -> None:
+    last_used = record.info.get(_LAST_USED)
+    if last_used is not None and time.monotonic() - last_used > MAX_IDLE_SECONDS:
+        # The pool discards this connection and checks out a fresh one.
+        raise DisconnectionError("libSQL stream likely expired after idling")
+
+
 def create_db_engine(settings: Settings) -> Engine:
     if not settings.database_url.strip():
         raise RuntimeError("DATABASE_URL is not set; configure it (no file-based default).")
     engine = create_engine(
         to_sqlalchemy_url(settings.database_url),
         connect_args=build_connect_args(settings),
-        # No pre-ping: the HTTP driver keeps no connection state worth probing, and the probe
-        # cost 2 extra round trips per request (B-56). A failed first read is retried instead.
+        # The sqlite dialect picks SingletonThreadPool for non-file URLs: one connection per
+        # thread, capped at 5, closing connections other threads still use. FastAPI runs sync
+        # routes on a thread pool, so a thread-safe queue pool is required.
+        poolclass=QueuePool,
+        # No pre-ping: the probe cost 2 extra round trips per request (B-56). Dead connections
+        # are detected on error (below) and a failed first read is retried.
         pool_pre_ping=False,
     )
     event.listen(engine, "connect", enable_foreign_keys)
+    event.listen(engine, "handle_error", _invalidate_dead_connections)
+    event.listen(engine.pool, "checkin", _mark_returned)
+    event.listen(engine.pool, "checkout", _drop_if_idle)
     install_statement_counter(engine)
     return engine
 
