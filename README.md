@@ -62,39 +62,32 @@ make up / down   # stack em segundo plano / derrubar
 
 ## MCP para consulta de treinos
 
-O conector usa Streamable HTTP em `/api/v1/mcp`. A ferramenta `list_workouts` recebe `from` e `to` no formato `AAAA-MM-DD`, com as duas datas inclusivas e o mesmo limite de 366 dias da API. O resultado contém `request_id` e `workouts`, com datas, exercícios, categorias, séries, repetições e cargas em kg.
+O endpoint de produção é `https://meu-liftlog.vercel.app/api/v1/mcp`. Ele usa MCP Streamable HTTP e publica a ferramenta de leitura `list_workouts`. Informe `from` e `to` em `AAAA-MM-DD`, com datas inclusivas e o mesmo limite de 366 dias da API. O resultado contém `request_id` e `workouts`, com datas, exercícios, categorias, séries, repetições e cargas em kg.
 
-### Testar o conector em prévia
+### Conectar no Claude
 
-Em `ENV=preview`, o MCP serve dados fictícios por padrão. Use a URL HTTPS da prévia seguida de `/api/v1/mcp` no conector personalizado do seu cliente. A URL deve estar acessível para o serviço que executa a rotina.
+1. Em **Conectores → Adicionar conector personalizado**, informe o nome **LiftLog** e a URL HTTPS do MCP.
+2. Entre com Google no LiftLog e confira o destino e a conta na tela de autorização. Selecione **Autorizar leitura**.
+3. Peça ao Claude para chamar `list_workouts` com as datas de dois treinos já sincronizados. Confira os resultados no histórico do LiftLog.
+4. Agende uma execução de teste no próprio cliente. Peça para incluir o `request_id` no resumo e confira se a execução feita em segundo plano gerou uma nova chamada. Para validar a renovação, rode também depois de o primeiro token expirar.
 
-1. Peça ao agente para chamar `list_workouts` de `2026-11-23` a `2026-12-06`. O resultado esperado é uma evolução no supino de 60 kg × 8 para 62,5 kg × 8.
-2. Agende a mesma consulta uma vez e peça que o resumo inclua o `request_id`. Confira se o valor coincide com uma nova chamada nos logs da prévia no horário agendado.
-
-Para testar localmente, configure `MCP_MODE=demo` no `.env`, suba `make dev` e use `http://localhost:8000/api/v1/mcp` com um cliente local.
-
-### Habilitar o histórico real
-
-Configure um provedor OAuth para conectores MCP com login via Google, Authorization Code com PKCE, registro de cliente compatível com o agente e renovação de acesso para execuções agendadas. O LiftLog publica os metadados do recurso e valida o token a cada requisição por introspecção. [Autorização do MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
-
-No ambiente da API, configure:
-
-| Variável | Valor |
-| --- | --- |
-| `MCP_MODE` | `oauth` |
-| `MCP_RESOURCE_URL` | URL HTTPS exata do endpoint, por exemplo `https://meu-liftlog.vercel.app/api/v1/mcp` |
-| `MCP_OAUTH_ISSUER` | URL do emissor OAuth |
-| `MCP_INTROSPECTION_URL` | Endpoint HTTPS de introspecção (RFC 7662) |
-| `MCP_INTROSPECTION_CLIENT_ID` | Identificador da credencial que o backend usa para introspecção |
-| `MCP_INTROSPECTION_CLIENT_SECRET` | Segredo dessa credencial, configurado no servidor |
-
-O provedor deve retornar `active`, `exp`, a audiência `aud` com a URL do MCP, o escopo `workouts:read` e a claim `google_sub`. Preencha `google_sub` no provedor com o identificador verificado da conta Google. O backend usa esse identificador para localizar uma conta já cadastrada no LiftLog. A integração reaproveita o esquema atual do Turso.
-
-Depois de autorizar o conector, rode uma consulta manual e agende uma segunda execução para depois do vencimento do primeiro token. Isso verifica se o cliente renova o acesso automaticamente. Para o uso semanal, configure a rotina no cliente com uma instrução como:
+Para a rotina semanal, use uma instrução como:
 
 > Consulte os treinos das duas últimas semanas completas no LiftLog. Compare a frequência e a evolução de carga e repetições por exercício e entregue um resumo.
 
-Em produção, o MCP fica desabilitado até a configuração OAuth. Use `MCP_MODE=off` para desabilitá-lo em qualquer ambiente.
+Cada conta tem uma conexão ativa. Autorizar outra conexão e concluir sua vinculação substitui a anterior. Para revogar, vá a **Perfil → Conector LiftLog → Revogar acesso**.
+
+### Configuração
+
+O próprio LiftLog fornece OAuth com registro de clientes, autorização via Google, PKCE e renovação de tokens. As duas colunas de autorização em `users` são adicionadas pelo Alembic no deploy. A migração preserva usuários e treinos existentes. [Autorização do MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+
+| Variável | Uso |
+| --- | --- |
+| `MCP_ENABLED` | `false` desativa o conector. |
+| `MCP_RESOURCE_URL` | URL canônica terminada em `/api/v1/mcp`. Obrigatória para ativar o conector em desenvolvimento ou prévia. |
+| `MCP_REDIRECT_URIS` | URLs de callback OAuth autorizadas, separadas por vírgula. O padrão permite o callback do Claude. Para outro cliente, configure a URL exata indicada por ele. |
+
+O domínio de produção do LiftLog já é o padrão em `ENV=production`. Em um ambiente com outra URL, configure também o login Google para essa origem. Em desenvolvimento, inicialize o esquema com `make migrate` e, se for testar o conector, configure `MCP_RESOURCE_URL=http://localhost:8000/api/v1/mcp` e a URL de callback do seu cliente. O endereço que o cliente remoto usa em produção precisa ser HTTPS.
 
 ## Estrutura
 

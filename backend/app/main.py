@@ -4,13 +4,25 @@ from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI
 
+from app.auth.mcp import McpOAuth
 from app.config import Settings, get_settings
 from app.core.csrf import require_csrf_header
 from app.core.errors import register_error_handlers
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.telemetry import RequestStatsMiddleware
-from app.routers import auth, exercises, export, health, mcp, me, records, sync, workouts
+from app.routers import (
+    auth,
+    exercises,
+    export,
+    health,
+    mcp,
+    mcp_consent,
+    me,
+    records,
+    sync,
+    workouts,
+)
 
 API_PREFIX = "/api/v1"
 DOCS_PATH = f"{API_PREFIX}/docs"
@@ -22,7 +34,9 @@ def create_app(
     """`clock` feeds the rate limiter (monotonic seconds); tests inject a fake one."""
     settings = settings or get_settings()
     expose_docs = settings.env != "production"
-    mcp_server = None if settings.effective_mcp_mode == "off" else mcp.create_server(settings)
+    resource_url = settings.effective_mcp_url
+    mcp_server = mcp.create_server(settings, resource_url) if resource_url else None
+    oauth = McpOAuth(settings, resource_url) if resource_url else None
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -70,9 +84,12 @@ def create_app(
     api.include_router(workouts.router)
     api.include_router(records.router)
     api.include_router(export.router)
+    if oauth is not None:
+        app.state.mcp_oauth = oauth
+        api.include_router(mcp_consent.create_router(oauth))
     app.include_router(api)
-    if mcp_server is not None:
-        mcp.register_routes(app, settings, mcp_server)
+    if mcp_server is not None and oauth is not None:
+        mcp.register_routes(app, settings, mcp_server, oauth)
     return app
 
 

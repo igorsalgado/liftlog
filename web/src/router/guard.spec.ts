@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { legacyDb } from '@/db/dexie'
 import { AUTH_USER_META_KEY, useAuthStore } from '@/stores/auth'
-import { installAuthGuard } from './index'
+import { afterLogin, installAuthGuard } from './index'
 
 const USER = { id: 'u1', email: 'a@b.c', name: 'A', picture_url: null }
 
@@ -28,7 +28,8 @@ function makeRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: stub },
-      { path: '/login', component: stub, meta: { public: true } },
+      { path: '/login', name: 'login', component: stub, meta: { public: true } },
+      { path: '/integracoes', name: 'integracoes', component: stub },
     ],
   })
   installAuthGuard(router)
@@ -66,6 +67,17 @@ describe('auth guard (optimistic start)', () => {
     await router.push('/')
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  it('preserves a connector consent request through login', async () => {
+    mockMe(401, { detail: 'x', code: 'not_authenticated' })
+    const router = makeRouter()
+    await router.push({ name: 'integracoes', query: { pedido: 'signed-request' } })
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.pedido).toBe('signed-request')
+    expect(afterLogin(router.currentRoute.value.query.pedido)).toEqual({
+      name: 'integracoes', query: { pedido: 'signed-request' },
+    })
   })
 
   it('keeps the local account available when /me has a temporary server failure', async () => {

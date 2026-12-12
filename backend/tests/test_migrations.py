@@ -33,6 +33,27 @@ def test_models_match_migration(
     command.check(alembic_config)
 
 
+def test_mcp_upgrade_preserves_existing_user_after_a_partial_attempt(
+    db_url: str, alembic_config: Config, engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", db_url)
+    command.upgrade(alembic_config, "7b0c5705c549")
+    with engine.begin() as db:
+        db.exec_driver_sql(
+            "INSERT INTO users (id, google_sub, email, created_at) "
+            "VALUES ('owner', 'sub-owner', 'owner@example.com', '2026-12-12T00:00:00.000000Z')"
+        )
+        db.exec_driver_sql("ALTER TABLE users ADD COLUMN mcp_pending_code_hash VARCHAR(64)")
+
+    command.upgrade(alembic_config, "head")
+    with engine.connect() as db:
+        row = db.exec_driver_sql(
+            "SELECT email, mcp_pending_code_hash, mcp_refresh_token_hash "
+            "FROM users WHERE id='owner'"
+        ).one()
+    assert row == ("owner@example.com", None, None)
+
+
 @pytest.mark.integration
 def test_upgrade_head_against_libsql_server(
     libsql_server_url: str, alembic_config: Config, monkeypatch: pytest.MonkeyPatch
