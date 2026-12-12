@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import type { RepeatSource } from '@/db/repeatWorkout'
+import { dayMonth } from '@/domain/dates'
 
 const props = defineProps<{
-  /** Most recent first; `[0]` is "the last workout". Renders nothing when empty. */
+  /** The suggested workout is first, when one is available. */
   sources: RepeatSource[]
   /** `empty`: day without items (subtitle + secondary buttons); `planner`: compact, under the bar. */
   variant: 'empty' | 'planner'
@@ -22,11 +23,14 @@ const loading = ref(false)
 const failed = ref(false)
 let request = 0
 
-const last = computed(() => props.sources[0])
-const dayLabel = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`
+const suggested = computed(() => props.sources[0])
 const countLabel = (n: number) => `${n} ${n === 1 ? 'exercício' : 'exercícios'}`
 const subtitle = computed(() =>
-  last.value ? `${last.value.title} · ${countLabel(last.value.exercises.length)}` : '',
+  suggested.value ? `${suggested.value.title} · ${countLabel(suggested.value.exercises.length)}` : '',
+)
+const noOtherOptions = computed(() =>
+  options.value.length === 0 ||
+    (options.value.length === 1 && options.value[0].workoutId === suggested.value?.workoutId),
 )
 
 async function openPicker() {
@@ -68,26 +72,26 @@ function choose(source: RepeatSource) {
 </script>
 
 <template>
-  <section v-if="last" class="repeat" :class="`repeat--${variant}`" aria-label="Repetir treino anterior">
+  <section v-if="suggested || hasOthers" class="repeat" :class="`repeat--${variant}`" aria-label="Repetir treino anterior">
     <button
-      v-if="variant === 'empty'"
+      v-if="suggested && variant === 'empty'"
       type="button"
       class="repeat__main"
       :disabled="busy"
-      @click="choose(last)"
+      @click="choose(suggested)"
     >
-      <span class="repeat__title">Repetir treino de {{ dayLabel(last.date) }}</span>
+      <span class="repeat__title">Repetir treino de {{ dayMonth(suggested.date) }}</span>
       <span class="repeat__subtitle">{{ subtitle }}</span>
     </button>
     <button
-      v-else
+      v-else-if="suggested"
       type="button"
       class="repeat__main repeat__main--compact"
       :disabled="busy"
-      :aria-label="`Trazer do último treino: ${subtitle}, de ${dayLabel(last.date)}`"
-      @click="choose(last)"
+      :aria-label="`Trazer do treino de ${dayMonth(suggested.date)}: ${subtitle}`"
+      @click="choose(suggested)"
     >
-      Trazer do último treino
+      Trazer do treino de {{ dayMonth(suggested.date) }}
     </button>
 
     <button
@@ -104,13 +108,13 @@ function choose(source: RepeatSource) {
     <div v-if="picking" class="repeat__picker" role="group" aria-label="Outros treinos" @keydown.esc="closePicker">
       <p v-if="loading" role="status">Carregando outros treinos…</p>
       <p v-if="failed" role="alert">Não foi possível carregar outros treinos.</p>
-      <p v-if="!loading && !failed && options.length < 2" role="status">Nenhum outro treino distinto.</p>
+      <p v-if="!loading && !failed && noOtherOptions" role="status">Nenhum outro treino distinto.</p>
       <ul v-if="!loading" ref="list" class="repeat__list">
         <li v-for="source in options" :key="source.workoutId">
           <button type="button" class="repeat__option" @click="choose(source)">
             <span class="repeat__option-title">{{ source.title }}</span>
             <span class="repeat__option-meta">
-              {{ dayLabel(source.date) }} · {{ source.exercises.length }} ex.
+              {{ dayMonth(source.date) }} · {{ source.exercises.length }} ex.
             </span>
           </button>
         </li>

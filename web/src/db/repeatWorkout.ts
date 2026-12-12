@@ -1,5 +1,6 @@
-// "Repeat the last workout" as today's plan (docs/features/repetir-ultimo-treino.md).
+// Repeat exercises from a previous workout as today's plan.
 // Touches only the local `plan` table (ADR-12): nothing goes through the outbox.
+import { addDays } from '@/domain/dates'
 import { exerciseId as makeExerciseId, workoutId as makeWorkoutId } from '@/domain/ids'
 import { normalize } from '@/domain/normalize'
 import { workoutTitle } from '@/domain/workoutTitle'
@@ -37,15 +38,24 @@ function toRepeatSource(day: DayView): RepeatSource {
   return { workoutId: day.workout.id, date: day.workout.date, title, exercises }
 }
 
-/** Check for older rows without scanning the history for distinct titles. */
+/** Suggest exactly three days earlier and keep the history picker available when needed. */
 export async function repeatPreview(before: LocalDate) {
+  const target = addDays(before, -3)
   const { days, next } = await historyPage({}, before, 1)
-  return { source: days[0] ? toRepeatSource(days[0]) : null, mayHaveOthers: next !== null }
+  const latest = days[0]
+  if (!latest) return { source: null, mayHaveOthers: false }
+  if (latest.workout.date === target) {
+    return { source: toRepeatSource(latest), mayHaveOthers: next !== null }
+  }
+  if (latest.workout.date < target) return { source: null, mayHaveOthers: true }
+
+  const { days: matches } = await historyPage({ from: target, to: target }, undefined, 1)
+  return { source: matches[0] ? toRepeatSource(matches[0]) : null, mayHaveOthers: true }
 }
 
 /**
  * A1.1: most recent workouts before `before` that have active sets, one per distinct title,
- * newest first. `[0]` is "the last workout". Reads the date index in pages, never the whole history.
+ * newest first. Reads the date index in pages.
  */
 export async function listRepeatSources(
   before: LocalDate,
