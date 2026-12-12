@@ -1,9 +1,10 @@
 // @vitest-environment node
 import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { exerciseId, workoutId } from '@/domain/ids'
 import { ACCOUNT_OWNER, ACTIVE_PROFILE, cachedProfile, forgetProfile, openAccountDatabase } from './accountDb'
-import { DB_NAME, legacyDb, TreinoDB } from './dexie'
+import { DB_NAME, SCHEMA_V2, legacyDb, TreinoDB } from './dexie'
 import type { SetRecord } from './types'
 
 const accountDbs: TreinoDB[] = []
@@ -17,31 +18,37 @@ afterEach(async () => {
 })
 beforeEach(() => legacyDb.close({ disableAutoOpen: false }))
 
-async function addLegacyWorkout(previous: TreinoDB, owner: string): Promise<SetRecord> {
+function openPreviousSchema() {
+  const previous = new Dexie(DB_NAME)
+  previous.version(2).stores(SCHEMA_V2)
+  return previous
+}
+
+async function addLegacyWorkout(previous: Dexie, owner: string): Promise<SetRecord> {
   const exercise = exerciseId(owner, name)
   const workout = workoutId(owner, day)
-  await previous.exercises.put({
+  await previous.table('exercises').put({
     id: exercise, name, nameNorm: 'supino', category: 'peito', updatedAt, deletedAt: null,
   })
-  await previous.workouts.put({ id: workout, date: day, updatedAt, deletedAt: null })
+  await previous.table('workouts').put({ id: workout, date: day, updatedAt, deletedAt: null })
   const set = {
     id: `set-${owner}`, workoutId: workout, exerciseId: exercise, exerciseOrder: 0,
     setNumber: 1, reps: 8, weightKg: 40, updatedAt, deletedAt: updatedAt,
   }
-  await previous.sets.put(set)
-  await previous.outbox.add({ entity: 'sets', entityId: set.id })
+  await previous.table('sets').put(set)
+  await previous.table('outbox').add({ entity: 'sets', entityId: set.id })
   return set
 }
 
 describe('account-specific offline data', () => {
   it('restores only verifiable legacy rows and keeps the original account queue separate', async () => {
-    const previous = new TreinoDB(DB_NAME)
-    await previous.meta.put({ key: ACCOUNT_OWNER, value: 'alice' })
-    await previous.meta.put({ key: 'syncCursor', value: 'uncertain-legacy-cursor' })
-    await previous.meta.put({ key: 'authUser', value: { id: 'alice' } })
+    const previous = openPreviousSchema()
+    await previous.table('meta').put({ key: ACCOUNT_OWNER, value: 'alice' })
+    await previous.table('meta').put({ key: 'syncCursor', value: 'uncertain-legacy-cursor' })
+    await previous.table('meta').put({ key: 'authUser', value: { id: 'alice' } })
     const aliceSet = await addLegacyWorkout(previous, 'alice')
     const unverified = await addLegacyWorkout(previous, 'bob')
-    await previous.plan.put({
+    await previous.table('plan').put({
       id: `${day}:rosca`, date: day, name: 'Rosca', nameNorm: 'rosca',
       category: 'biceps', exerciseOrder: 0, createdAt: updatedAt,
     })
@@ -72,22 +79,22 @@ describe('account-specific offline data', () => {
   })
 
   it('keeps the upgraded profile and staged rows separate from an old client', async () => {
-    const source = new TreinoDB(DB_NAME)
+    const source = openPreviousSchema()
     const owner = 'carol'
     const original = await addLegacyWorkout(source, owner)
-    await source.meta.put({ key: 'authUser', value: { id: owner } })
-    await source.meta.put({ key: ACCOUNT_OWNER, value: owner })
-    await source.plan.put({
+    await source.table('meta').put({ key: 'authUser', value: { id: owner } })
+    await source.table('meta').put({ key: ACCOUNT_OWNER, value: owner })
+    await source.table('plan').put({
       id: `${day}:rosca`, date: day, name: 'Rosca', nameNorm: 'rosca',
       category: 'biceps', exerciseOrder: 0, createdAt: updatedAt,
     })
     source.close()
     await legacyDb.open()
-    const previous = new TreinoDB(DB_NAME)
+    const previous = openPreviousSchema()
     try {
       await previous.open()
-      expect(await previous.sets.count()).toBe(0)
-      expect(await previous.meta.get('authUser')).toBeUndefined()
+      expect(await previous.table('sets').count()).toBe(0)
+      expect(await previous.table('meta').get('authUser')).toBeUndefined()
       // This is the old client's logout behavior.
       await Promise.all(previous.tables.map((table) => table.clear()))
       expect(await cachedProfile()).toEqual({ id: owner })

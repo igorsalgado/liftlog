@@ -33,14 +33,12 @@ async function sendSuggestion(page: Page, today: string) {
   const allow = page.getByRole('checkbox', { name: /envie rascunhos/ })
   await expect(allow).not.toBeChecked()
   await allow.check()
-  const consent = page.waitForResponse((response) => response.url().endsWith('/mcp/connection/consent'))
   await page.getByRole('button', { name: 'Autorizar acesso' }).click()
-  const { redirect_url } = await (await consent).json()
   await page.waitForURL(callback + '**')
   const tokens = await page.request.post(`${oauthPath}/token`, {
     form: {
       grant_type: 'authorization_code', client_id, redirect_uri: callback, resource,
-      code_verifier: verifier, code: new URL(redirect_url).searchParams.get('code')!,
+      code_verifier: verifier, code: new URL(page.url()).searchParams.get('code')!,
     },
   })
   expect(tokens.status()).toBe(200)
