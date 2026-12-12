@@ -1,3 +1,4 @@
+import type { CachedWorkoutPlan, LocalCompletion } from './workoutPlans'
 import Dexie, { type EntityTable } from 'dexie'
 import type {
   ExerciseRecord,
@@ -28,6 +29,13 @@ export const SCHEMA_V2 = {
   plan: 'id, date, [date+exerciseOrder]',
 } as const
 
+const SCHEMA_V3 = {
+  ...SCHEMA_V2,
+  plan: 'id, date, [date+exerciseOrder], aiPlanId',
+  workoutPlans: 'id',
+  workoutCompletions: 'workout_id, state',
+} as const
+
 export class TreinoDB extends Dexie {
   exercises!: EntityTable<ExerciseRecord, 'id'>
   workouts!: EntityTable<WorkoutRecord, 'id'>
@@ -35,11 +43,14 @@ export class TreinoDB extends Dexie {
   outbox!: EntityTable<OutboxEntry, 'seq'>
   meta!: EntityTable<MetaEntry, 'key'>
   plan!: EntityTable<PlanRecord, 'id'>
+  workoutPlans!: EntityTable<CachedWorkoutPlan, 'id'>
+  workoutCompletions!: EntityTable<LocalCompletion, 'workout_id'>
 
   constructor(name: string = DB_NAME) {
     super(name)
     this.version(1).stores(SCHEMA_V1)
     this.version(2).stores(SCHEMA_V2)
+    this.version(3).stores(SCHEMA_V3)
     // An old tab holding an earlier version open would block the upgrade.
     this.on('versionchange', () => {
       this.close()

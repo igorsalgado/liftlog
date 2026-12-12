@@ -1,6 +1,7 @@
 from pydantic import BaseModel, ConfigDict
 
-from app.schemas.sync import ExerciseRow, SetRow, Timestamp, WorkoutRow
+from app.schemas.sync import ExerciseRow, SetRow, Timestamp, Uuid, WorkoutRow
+from app.schemas.workout_plans import PlanOut
 
 
 class UserOut(BaseModel):
@@ -16,6 +17,11 @@ class AccountUserOut(UserOut):
     created_at: Timestamp
 
 
+class AccountCompletion(BaseModel):
+    workout_id: Uuid
+    completed_at: Timestamp
+
+
 class AccountExport(BaseModel):
     """`GET /me/export`: everything the user owns, in the same row shapes `/sync` uses."""
 
@@ -23,3 +29,5 @@ class AccountExport(BaseModel):
     exercises: list[ExerciseRow]
     workouts: list[WorkoutRow]
     sets: list[SetRow]
+    workout_plans: list[PlanOut]
+    workout_completions: list[AccountCompletion]

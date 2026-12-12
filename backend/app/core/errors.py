@@ -24,13 +24,20 @@ class ApiError(Exception):
     """Expected, client-facing error. Raise it from routes, dependencies and services."""
 
     def __init__(
-        self, status_code: int, code: str, detail: str, headers: dict[str, str] | None = None
+        self,
+        status_code: int,
+        code: str,
+        detail: str,
+        headers: dict[str, str] | None = None,
+        *,
+        context: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(code)
         self.status_code = status_code
         self.code = code
         self.detail = detail
         self.headers = headers
+        self.context = context or {}
 
 
 def _error_response(
@@ -49,7 +56,9 @@ def _error_response(
 
 async def _handle_api_error(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApiError)
-    return _error_response(exc.status_code, exc.code, exc.detail, headers=exc.headers)
+    return _error_response(
+        exc.status_code, exc.code, exc.detail, headers=exc.headers, **exc.context
+    )
 
 
 async def _handle_validation_error(_request: Request, exc: Exception) -> JSONResponse:

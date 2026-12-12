@@ -147,9 +147,14 @@ export async function removePlanned(input: {
   })
 }
 
-/** Undo of `removePlanned`: puts the row back unless the exercise gained sets meanwhile. */
+async function canRestoreSource(record: PlanRecord) {
+  return !record.aiPlanId || (await db.workoutPlans.get(record.aiPlanId))?.status === 'planned'
+}
+
+/** Undo of `removePlanned`: restores the row while the exercise and the plan are still eligible. */
 export async function restorePlanned(record: PlanRecord, userId: string): Promise<boolean> {
-  return db.transaction('rw', [db.plan, db.sets], async () => {
+  return db.transaction('rw', [db.plan, db.sets, db.workoutPlans], async () => {
+    if (!(await canRestoreSource(record)) || await db.plan.get(record.id)) return false
     const exerciseId = makeExerciseId(userId, record.name)
     const sets = await daySets(makeWorkoutId(userId, record.date))
     if (sets.some((s) => s.exerciseId === exerciseId)) return false
@@ -289,13 +294,14 @@ export async function undoRegisterSet(input: {
   now?: Timestamp
 }): Promise<void> {
   const now = input.now ?? nowIso()
-  await db.transaction('rw', [db.sets, db.outbox, db.plan], async () => {
+  await db.transaction('rw', [db.sets, db.outbox, db.plan, db.workoutPlans], async () => {
     const set = await db.sets.get(input.setId)
     if (set && isActive(set)) {
       await db.sets.put({ ...set, updatedAt: now, deletedAt: now })
       await enqueue('sets', [set.id])
     }
-    if (input.restorePlan) await db.plan.put(input.restorePlan)
+    const record = input.restorePlan
+    if (record && await canRestoreSource(record) && !(await db.plan.get(record.id))) await db.plan.put(record)
   })
 }
 

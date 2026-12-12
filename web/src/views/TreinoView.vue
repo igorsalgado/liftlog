@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { showConfirmDialog } from 'vant'
+import 'vant/es/dialog/style'
 import { liveQuery, type Subscription } from 'dexie'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ExerciseCard, { type CardDraft, type CardResult } from '@/components/treino/ExerciseCard.vue'
@@ -6,9 +8,11 @@ import ExerciseItem from '@/components/treino/ExerciseItem.vue'
 import PlannerBar from '@/components/treino/PlannerBar.vue'
 import RepeatWorkout from '@/components/treino/RepeatWorkout.vue'
 import SyncChip from '@/components/treino/SyncChip.vue'
+import WorkoutPlanPanel from '@/components/treino/WorkoutPlanPanel.vue'
 import { buildEntries, planErrorMessage, type DayEntry } from '@/components/treino/planEntries'
 import { useFlash } from '@/composables/useFlash'
 import { useInitialPull } from '@/composables/useInitialPull'
+import { useWorkoutPlans } from '@/composables/useWorkoutPlans'
 import { localToday, todayLabel, weightText } from '@/components/treino/format'
 import { db } from '@/db/dexie'
 import { SetsChangedError } from '@/db/editSets'
@@ -55,7 +59,7 @@ interface OpenCard {
   previous: DayExercise | null
 }
 
-const today = localToday()
+const today = ref(localToday())
 const userId = ref<string | null>(null)
 const day = ref<DayView | null>(null)
 const planned = ref<PlanRecord[]>([])
@@ -78,6 +82,10 @@ const loading = ref(true)
 const online = ref(globalThis.navigator?.onLine ?? true)
 const flash = useFlash()
 const initialPull = useInitialPull()
+const {
+  drafts, todayPlan, upcoming, matching, targetByName, completion, pending: completing,
+  finished, busy: decidingPlan, decide, conclude,
+} = useWorkoutPlans(userId, today, online, day)
 let cardKey = 0
 let mounted = false
 let savingCard = false
@@ -87,10 +95,13 @@ const entries = computed(() => {
   const editing = card.value?.previous
   // Keep the open form keyed to its original slot while background sync updates the day.
   const done = editing ? [...current.filter((item) => item.exerciseOrder !== editing.exerciseOrder), editing] : current
-  return buildEntries(done, planned.value)
+  const visiblePlan = completing.value && todayPlan.value
+    ? planned.value.filter(({ aiPlanId }) => aiPlanId !== todayPlan.value?.id)
+    : planned.value
+  return buildEntries(done, visiblePlan)
 })
 const taken = computed(() => new Set(entries.value.map((e) => e.key)))
-const currentWorkoutId = computed(() => (userId.value ? workoutId(userId.value, today) : null))
+const currentWorkoutId = computed(() => (userId.value ? workoutId(userId.value, today.value) : null))
 
 // Live title: planned items count as a preview (D3); the open card counts as soon as it has a
 // name (or is an edit).
@@ -107,7 +118,7 @@ const title = computed(() => {
   return workoutTitle(slots.map((s) => s.category))
 })
 
-const readToday = (id: string) => Promise.all([listDay(id), listPlan(today)])
+const readToday = (id: string) => Promise.all([listDay(id), listPlan(today.value)])
 
 function applyToday([loadedDay, loadedPlan]: Awaited<ReturnType<typeof readToday>>) {
   day.value = loadedDay
@@ -142,9 +153,9 @@ watch(catalogFocused, (focused, _, onCleanup) => {
 })
 
 const needRepeat = computed(() => !loading.value && (entries.value.length === 0 || plannerOpen.value))
-watch(needRepeat, (needed, _, onCleanup) => {
+watch([needRepeat, today], ([needed], _, onCleanup) => {
   if (!needed) return
-  const preview = liveQuery(() => repeatPreview(today)).subscribe({
+  const preview = liveQuery(() => repeatPreview(today.value)).subscribe({
     next: ({ source, mayHaveOthers }) => {
       repeatSource.value = source
       hasOtherWorkouts.value = mayHaveOthers
@@ -157,7 +168,7 @@ watch(needRepeat, (needed, _, onCleanup) => {
   onCleanup(() => preview.unsubscribe())
 })
 
-const loadRepeatOptions = () => listRepeatSources(today)
+const loadRepeatOptions = () => listRepeatSources(today.value)
 
 const pluralEx = (n: number) => `${n} ${n === 1 ? 'exercício' : 'exercícios'}`
 
@@ -168,7 +179,7 @@ async function onRepeat(source: RepeatSource) {
     const wasEmpty = entries.value.length === 0
     const result = await repeatWorkout({
       userId: userId.value,
-      date: today,
+      date: today.value,
       sourceWorkoutId: source.workoutId,
     })
     const count = result.added.length
@@ -271,7 +282,7 @@ watch(
 )
 
 async function onMove(entry: DayEntry, direction: 'up' | 'down') {
-  await movePlanned({ date: today, nameNorm: entry.key, direction })
+  await movePlanned({ date: today.value, nameNorm: entry.key, direction })
   await load()
   const position = entries.value.findIndex((e) => e.key === entry.key) + 1
   announcement.value = `${entry.name} movido para a posição ${position} de ${entries.value.length}.`
@@ -283,7 +294,7 @@ async function onMove(entry: DayEntry, direction: 'up' | 'down') {
 }
 
 async function onRemovePlanned(entry: DayEntry) {
-  const record = await removePlanned({ date: today, nameNorm: entry.key })
+  const record = await removePlanned({ date: today.value, nameNorm: entry.key })
   await load()
   if (!record) return
   announcement.value = `${entry.name} removido do plano.`
@@ -328,7 +339,7 @@ async function onRegister(entry: DayEntry, reps: number, weightKg: number): Prom
   try {
     const result = await registerSet({
       userId: userId.value,
-      date: today,
+      date: today.value,
       item: { exerciseOrder: entry.exerciseOrder, name: entry.name, category: entry.category },
       reps,
       weightKg,
@@ -358,7 +369,7 @@ async function onRegister(entry: DayEntry, reps: number, weightKg: number): Prom
 async function addPlanned(input: { name: string; category: Category }): Promise<boolean> {
   if (!userId.value) return false
   try {
-    await planExercise({ userId: userId.value, date: today, ...input })
+    await planExercise({ userId: userId.value, date: today.value, ...input })
   } catch (error) {
     if (error instanceof PlanError) {
       const existing = entries.value.find((e) => e.key === normalize(input.name))
@@ -399,7 +410,7 @@ function snapshot(item: DayExercise): SaveExerciseInput {
   const { id, name, nameNorm, category } = item.exercise
   return {
     exercise: { id, name, nameNorm, category },
-    workout: { id: item.sets[0].workoutId, date: today },
+    workout: { id: item.sets[0].workoutId, date: today.value },
     exerciseOrder: item.exerciseOrder,
     sets: item.sets.map(({ id: setId, setNumber, reps, weightKg }) => ({
       id: setId,
@@ -439,10 +450,10 @@ async function onSave(result: CardResult) {
   try {
     record = await db.transaction('rw', [db.exercises, db.workouts, db.sets, db.outbox, db.plan], async () => {
       // A pull may have created a slot after the new form opened.
-      if (!open.previous) exerciseOrder = await nextOrder(wid, today)
+      if (!open.previous) exerciseOrder = await nextOrder(wid, today.value)
       const savedRecord = await saveExerciseWithRecords({
         exercise,
-        workout: { id: wid, date: today },
+        workout: { id: wid, date: today.value },
         exerciseOrder,
         expected: open.previous?.sets,
         sets: result.sets.map((s, index) => ({
@@ -452,7 +463,7 @@ async function onSave(result: CardResult) {
           weightKg: s.weightKg,
         })),
       })
-      await removePlanned({ date: today, nameNorm: exercise.nameNorm })
+      await removePlanned({ date: today.value, nameNorm: exercise.nameNorm })
       return savedRecord
     })
   } catch (error) {
@@ -527,7 +538,25 @@ const keepAwake = computed(() => card.value !== null || expandedKey.value !== nu
 watch(keepAwake, (wanted) => void syncWakeLock(wanted))
 const onVisibility = () => void syncWakeLock(keepAwake.value)
 
-const setOnline = () => (online.value = true)
+function resetDayIfNeeded() {
+  const now = localToday()
+  if (now === today.value) return
+  closeCard()
+  plannerOpen.value = false
+  organizing.value = false
+  expandedKey.value = null
+  day.value = null
+  planned.value = []
+  loading.value = true
+  today.value = now
+}
+const checkDay = () => {
+  if (document.visibilityState === 'visible') resetDayIfNeeded()
+}
+const setOnline = () => {
+  resetDayIfNeeded()
+  online.value = true
+}
 const setOffline = () => (online.value = false)
 
 function finishLoading() {
@@ -536,7 +565,7 @@ function finishLoading() {
   if (entries.value.length === 0) openNew()
   // D5: nothing starts expanded, except a day with exactly one item.
   else if (entries.value.length === 1) expandedKey.value = entries.value[0].key
-  void purgeStalePlan(today).catch(() => undefined)
+  void purgeStalePlan(today.value).catch(() => undefined)
 }
 
 onMounted(async () => {
@@ -544,6 +573,7 @@ onMounted(async () => {
   window.addEventListener('online', setOnline)
   window.addEventListener('offline', setOffline)
   document.addEventListener('visibilitychange', onVisibility)
+  document.addEventListener('visibilitychange', checkDay)
   try {
     userId.value = await currentUserId()
   } catch {
@@ -564,9 +594,47 @@ onBeforeUnmount(() => {
   window.removeEventListener('online', setOnline)
   window.removeEventListener('offline', setOffline)
   document.removeEventListener('visibilitychange', onVisibility)
+  document.removeEventListener('visibilitychange', checkDay)
   outboxSub?.unsubscribe()
   void syncWakeLock(false)
 })
+
+function planApplied(date: string) {
+  if (date === today.value) {
+    if (!card.value?.previous && !preview.value?.name.trim()) closeCard()
+    plannerOpen.value = false
+    organizing.value = false
+    flash.success('Sugestão adicionada ao treino de hoje.')
+  } else {
+    flash.success('Sugestão salva em Próximos treinos.')
+  }
+}
+
+const confirmingCompletion = ref(false)
+async function finishWorkout() {
+  if (!matching.value.length || confirmingCompletion.value) return
+  confirmingCompletion.value = true
+  const date = today.value
+  try {
+    if (todayPlan.value) {
+      try {
+        await showConfirmDialog({
+          title: 'Concluir treino?',
+          message: `Você registrou séries em ${matching.value.length} de ${todayPlan.value.payload.exercises.length} exercício(s) da sugestão.`,
+          confirmButtonText: 'Concluir treino',
+          cancelButtonText: 'Continuar treino',
+        })
+      } catch {
+        return
+      }
+    }
+    if (date === today.value) await conclude()
+  } catch {
+    flash.error('Não foi possível concluir o treino. Tente novamente.')
+  } finally {
+    confirmingCompletion.value = false
+  }
+}
 </script>
 
 <template>
@@ -584,6 +652,20 @@ onBeforeUnmount(() => {
     </ul>
 
     <template v-else>
+      <WorkoutPlanPanel
+        v-if="userId"
+        :user-id="userId"
+        :today="today"
+        :online="online"
+        :drafts="drafts"
+        :upcoming="upcoming"
+        :today-plan="todayPlan"
+        :started="matching.length > 0"
+        :pending="completing"
+        :busy="decidingPlan"
+        :decide="decide"
+        @applied="planApplied"
+      />
       <PlannerBar
         v-if="plannerOpen"
         v-model:category="lastCategory"
@@ -636,6 +718,7 @@ onBeforeUnmount(() => {
           <ExerciseItem
             v-else
             :entry="entry"
+            :target="targetByName.get(entry.key)"
             :expanded="expandedKey === entry.key"
             :disabled="card?.previous != null"
             :autofocus="autofocusKey === entry.key"
@@ -679,6 +762,26 @@ onBeforeUnmount(() => {
       <div v-else-if="!card && !plannerOpen && !organizing" class="treino__footer">
         <button type="button" class="treino__secondary" @click="openNew">+ Exercício</button>
         <button type="button" class="treino__secondary" @click="openPlanner">Planejar mais</button>
+      </div>
+
+      <div v-if="!plannerOpen && !organizing && !card?.previous" class="treino__completion">
+        <p v-if="finished" class="treino__completed" role="status">Treino concluído</p>
+        <p v-else-if="completing" class="treino__completed" role="status">
+          Concluído neste aparelho · Sincronização pendente
+        </p>
+        <template v-else>
+          <button
+            type="button" class="treino__finish"
+            :disabled="!matching.length || confirmingCompletion"
+            @click="finishWorkout"
+          >
+            Concluir treino
+          </button>
+          <p v-if="completion?.state === 'error'" class="treino__hint" role="alert">{{ completion.error }}</p>
+          <p v-else-if="!matching.length" class="treino__hint">
+            {{ todayPlan ? 'Registre uma série de um exercício da sugestão.' : 'Registre uma série para concluir o treino.' }}
+          </p>
+        </template>
       </div>
     </template>
   </main>
@@ -810,5 +913,35 @@ onBeforeUnmount(() => {
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
+}
+
+.treino__completion {
+  display: grid;
+  gap: 8px;
+}
+
+.treino__finish {
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.treino__finish:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.treino__completed {
+  margin: 0;
+  padding: 12px;
+  text-align: center;
+  color: var(--accent);
+  font-weight: 600;
 }
 </style>

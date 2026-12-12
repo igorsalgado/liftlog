@@ -60,14 +60,14 @@ make build       # build do front
 make up / down   # stack em segundo plano / derrubar
 ```
 
-## MCP para consulta de treinos
+## MCP para consulta de treinos e envio de sugestões
 
 O endpoint de produção é `https://meu-liftlog.vercel.app/api/v1/mcp`. Ele usa MCP Streamable HTTP e publica a ferramenta de leitura `list_workouts`. Informe `from` e `to` em `AAAA-MM-DD`, com datas inclusivas e o mesmo limite de 366 dias da API. O resultado contém `request_id` e `workouts`, com datas, exercícios, categorias, séries, repetições e cargas em kg.
 
 ### Conectar no Claude
 
 1. Em **Conectores → Adicionar conector personalizado**, informe o nome **LiftLog** e a URL HTTPS do MCP.
-2. Entre com Google no LiftLog e confira o destino e a conta na tela de autorização. Selecione **Autorizar leitura**.
+2. Entre com Google no LiftLog e confira o destino e a conta na tela de autorização. Selecione **Autorizar acesso**. Para receber propostas, marque **Permitir que o conector envie rascunhos de treino** quando a opção aparecer.
 3. Peça ao Claude para chamar `list_workouts` com as datas de dois treinos já sincronizados. Confira os resultados no histórico do LiftLog.
 4. Agende uma execução de teste no próprio cliente. Peça para incluir o `request_id` no resumo e confira se a execução feita em segundo plano gerou uma nova chamada. Para validar a renovação, rode também depois de o primeiro token expirar.
 
@@ -75,11 +75,39 @@ Para a rotina semanal, use uma instrução como:
 
 > Consulte os treinos das duas últimas semanas completas no LiftLog. Compare a frequência e a evolução de carga e repetições por exercício e entregue um resumo.
 
-Cada conta tem uma conexão ativa. Autorizar outra conexão e concluir sua vinculação substitui a anterior. Para revogar, vá a **Perfil → Conector LiftLog → Revogar acesso**.
+Cada conta tem uma conexão ativa. Autorizar outra conexão e concluir sua vinculação substitui a anterior. Para revogar, vá a **Perfil → Integrações → Revogar acesso**.
+
+### Enviar um treino para revisão
+
+Conexões existentes mantêm acesso ao histórico com `workouts:read`. Para habilitar o envio, reconecte o cliente e autorize explicitamente `workout_drafts:write`. Depois, a ferramenta `create_workout_draft` aceita uma proposta estruturada:
+
+```json
+{
+  "schema_version": 1,
+  "idempotency_key": "peito-triceps-2026-12-14",
+  "name": "Peito e tríceps",
+  "suggested_date": "2026-12-14",
+  "note": "Mantenha a faixa de repetições da última sessão.",
+  "exercises": [
+    {
+      "name": "Supino reto",
+      "category": "peito",
+      "target": { "sets": 3, "reps_min": 8, "reps_max": 10, "weight_kg": 60 }
+    },
+    { "name": "Tríceps na polia", "category": "triceps" }
+  ]
+}
+```
+
+O retorno traz `draft_id`, `status`, `source` e `created_at`. Reutilize a mesma chave ao repetir a mesma proposta. Use outra chave para conteúdo diferente. Cada proposta comporta de um a 20 exercícios distintos. Data, nota, metas e carga são opcionais. A carga em kg aceita zero a 999,99 e até duas casas decimais. As metas aceitam de uma a dez séries e de uma a 999 repetições.
+
+Na aba **Treino**, abra **Revisar treino** para ajustar nome, ordem, metas e data. A aprovação exige conexão e reserva uma proposta automática por data. O LiftLog preserva os exercícios manuais e mostra as metas junto aos exercícios correspondentes. As séries registradas alimentam o histórico, os recordes, o Markdown e a próxima consulta do agente. Revogar o conector mantém as propostas já recebidas na conta.
+
+Em treinos manuais e sugeridos, **Concluir treino** aparece abaixo de **+ Exercício** e **Planejar mais**. O botão exige uma série registrada. Para um treino sugerido, essa série precisa ser de um exercício do plano. Após salvar no aparelho, o fechamento offline sincroniza depois das séries. Um treino já concluído continua editável para correções.
 
 ### Configuração
 
-O próprio LiftLog fornece OAuth com registro de clientes, autorização via Google, PKCE e renovação de tokens. As duas colunas de autorização em `users` são adicionadas pelo Alembic no deploy. A migração preserva usuários e treinos existentes. [Autorização do MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+O próprio LiftLog fornece OAuth com registro de clientes, autorização via Google, PKCE e renovação de tokens. O deploy aplica as migrações aditivas para escopos, propostas e conclusão de treinos. Elas preservam usuários, séries e treinos existentes. [Autorização do MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
 
 | Variável | Uso |
 | --- | --- |

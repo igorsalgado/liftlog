@@ -29,7 +29,7 @@ def test_oauth_discovery_and_registration(mcp_api: TestClient) -> None:
     resource = mcp_api.get(metadata_path).json()
     assert resource["resource"] == RESOURCE_URL
     assert resource["authorization_servers"] == ["https://testserver/"]
-    assert resource["scopes_supported"] == ["workouts:read"]
+    assert resource["scopes_supported"] == ["workouts:read", "workout_drafts:write"]
     issuer = mcp_api.get("/.well-known/oauth-authorization-server").json()
     assert issuer["authorization_endpoint"] == f"https://testserver{MCP_OAUTH_PATH}/authorize"
     assert issuer["token_endpoint"] == f"https://testserver{MCP_OAUTH_PATH}/token"
@@ -61,6 +61,8 @@ def test_consent_requires_the_browser_session_and_can_be_denied(
     details = mcp_api.get("/api/v1/mcp/connection", params={"request": request})
     assert details.json() == {
         "connected": False,
+        "scopes": [],
+        "drafts_requested": False,
         "client_name": "Test Agent",
         "callback_host": "agent.example",
     }
@@ -80,7 +82,7 @@ def test_consent_requires_the_browser_session_and_can_be_denied(
         "error": ["access_denied"],
         "state": ["agent-state"],
     }
-    assert mcp_api.get("/api/v1/mcp/connection").json() == {"connected": False}
+    assert mcp_api.get("/api/v1/mcp/connection").json() == {"connected": False, "scopes": []}
 
 
 @pytest.mark.parametrize("method", ["none", "client_secret_post"])
@@ -124,7 +126,7 @@ def test_refresh_rotates_access_and_owner_revocation_stops_the_connector(
     assert send_mcp(mcp_api, "tools/list", token=access).status_code == 200
 
     assert mcp_api.delete("/api/v1/mcp/connection").status_code == 204
-    assert mcp_api.get("/api/v1/mcp/connection").json() == {"connected": False}
+    assert mcp_api.get("/api/v1/mcp/connection").json() == {"connected": False, "scopes": []}
     assert send_mcp(mcp_api, "tools/list", token=access).status_code == 401
     assert (
         mcp_api.post(

@@ -5,6 +5,7 @@ import { ApiError, postSync } from '@/api/client'
 import type { LocalChanges, Rejected } from '@/api/mappers'
 import { db, type TreinoDB } from '@/db/dexie'
 import type { EntityName, OutboxEntry } from '@/db/types'
+import { flushWorkoutCompletions } from '@/db/workoutPlans'
 import { normalize } from '@/domain/normalize'
 
 export const BATCH_SIZE = 500
@@ -233,6 +234,8 @@ export class SyncEngine {
         if (signal.aborted) return 'skipped'
         if (remaining === 0 && !response.hasMore) break
       }
+      if (this.ownerId) await flushWorkoutCompletions(database, this.ownerId, signal)
+      if (signal.aborted) return 'skipped'
       this.failures = 0
       this.clearRetry()
       this.needsInitialPull = false

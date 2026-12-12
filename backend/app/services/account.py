@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models import Exercise, User, Workout, WorkoutSet
+from app.models import Exercise, User, Workout, WorkoutPlan, WorkoutSet
 
 
 @dataclass(frozen=True)
@@ -13,6 +13,7 @@ class AccountData:
     exercises: list[Exercise]
     workouts: list[Workout]
     sets: list[WorkoutSet]
+    workout_plans: list[WorkoutPlan]
 
 
 def delete_user(session: Session, user_id: str) -> None:
@@ -37,6 +38,13 @@ def collect_account_data(session: Session, user_id: str) -> AccountData:
         workouts=list(
             session.scalars(
                 select(Workout).where(Workout.user_id == user_id).order_by(Workout.date, Workout.id)
+            )
+        ),
+        workout_plans=list(
+            session.scalars(
+                select(WorkoutPlan)
+                .where(WorkoutPlan.user_id == user_id)
+                .order_by(WorkoutPlan.created_at, WorkoutPlan.id)
             )
         ),
         sets=list(

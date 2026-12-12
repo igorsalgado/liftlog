@@ -1,10 +1,8 @@
-"""Stateless Streamable HTTP transport for read-only workout queries."""
+"""Stateless Streamable HTTP transport for LiftLog workout tools."""
 
 import datetime as dt
 import logging
-from collections.abc import Callable
-from functools import partial
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -17,11 +15,11 @@ from mcp.server.auth.routes import (
     create_protected_resource_routes,
 )
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
-from mcp.server.fastmcp import Context, FastMCP
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.lowlevel import Server
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import ToolAnnotations
-from pydantic import AnyHttpUrl, BaseModel, Field
+from mcp.types import CallToolResult, TextContent, Tool, ToolAnnotations
+from pydantic import AnyHttpUrl, BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
@@ -29,11 +27,14 @@ from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.auth.deps import current_user
-from app.auth.mcp import READ_SCOPE, McpOAuth, require_mcp_identity
+from app.auth.mcp import DRAFT_SCOPE, READ_SCOPE, SUPPORTED_SCOPES, McpOAuth, require_mcp_identity
 from app.config import MCP_OAUTH_PATH, MCP_PATH, Settings
+from app.core.errors import ApiError
 from app.db import get_session, retry_read
 from app.models import User
 from app.schemas.reads import QueryDate, WorkoutOut
+from app.schemas.workout_plans import DraftInput, DraftResult
+from app.services import workout_plans
 from app.services import workouts as workout_service
 
 logger = logging.getLogger(__name__)
@@ -51,47 +52,110 @@ def _load_workouts(
     return [WorkoutOut.model_validate(row) for row in rows]
 
 
-def create_server(settings: Settings, resource_url: AnyHttpUrl) -> FastMCP:
+class WorkoutWindow(BaseModel):
+    date_from: QueryDate = Field(alias="from")
+    date_to: QueryDate = Field(alias="to")
+
+
+READ_TOOL = Tool(
+    name="list_workouts",
+    description="Consulta treinos sincronizados no período informado, com início e fim inclusivos.",
+    inputSchema=WorkoutWindow.model_json_schema(),
+    outputSchema=WorkoutResults.model_json_schema(mode="serialization"),
+    annotations=ToolAnnotations(readOnlyHint=True),
+)
+DRAFT_TOOL = Tool(
+    name="create_workout_draft",
+    description=(
+        "Envia uma proposta para a pessoa revisar no LiftLog. "
+        "Reutilize a mesma idempotency_key ao repetir a requisição."
+    ),
+    inputSchema=DraftInput.model_json_schema(),
+    outputSchema=DraftResult.model_json_schema(mode="serialization"),
+    annotations=ToolAnnotations(
+        readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+    ),
+)
+
+
+def _tool_error(code: str, detail: str) -> CallToolResult:
+    return CallToolResult(
+        isError=True, content=[TextContent(type="text", text=f"{code}: {detail}")]
+    )
+
+
+def create_server(settings: Settings, resource_url: AnyHttpUrl) -> StreamableHTTPSessionManager:
     resource = urlsplit(str(resource_url))
-    server = FastMCP(
-        settings.app_name,
-        streamable_http_path=MCP_PATH,
-        stateless_http=True,
+    server = Server(settings.app_name)
+
+    @server.list_tools()
+    async def list_tools() -> list[Tool]:
+        scopes = server.request_context.request.state.mcp_scopes
+        return [
+            tool
+            for scope, tool in ((READ_SCOPE, READ_TOOL), (DRAFT_SCOPE, DRAFT_TOOL))
+            if scope in scopes
+        ]
+
+    @server.call_tool(validate_input=False)
+    async def call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any] | CallToolResult:
+        state = server.request_context.request.state
+        if name not in (READ_TOOL.name, DRAFT_TOOL.name):
+            return _tool_error("unknown_tool", "Ferramenta desconhecida.")
+        scope = READ_SCOPE if name == READ_TOOL.name else DRAFT_SCOPE
+        if scope not in state.mcp_scopes:
+            return _tool_error("insufficient_scope", f"Reconecte o LiftLog e autorize {scope}.")
+        db, user_id = state.mcp_db, state.mcp_user_id
+        try:
+            if name == READ_TOOL.name:
+                window = WorkoutWindow.model_validate(arguments)
+                workout_service.resolve_period(window.date_from, window.date_to, window.date_to)
+                workouts = await run_in_threadpool(
+                    _load_workouts, db, user_id, window.date_from, window.date_to
+                )
+                request_id = str(uuid4())
+                logger.info("MCP workout read request_id=%s", request_id)
+                return WorkoutResults(request_id=request_id, workouts=workouts).model_dump(
+                    mode="json"
+                )
+
+            draft = DraftInput.model_validate(arguments)
+            limiter = state.mcp_rate_limiter
+            if limiter.hit(user_id) is not None:
+                return _tool_error("rate_limited", "Muitas requisições. Aguarde e tente novamente.")
+            plan = await run_in_threadpool(workout_plans.create_draft, db, user_id, draft)
+            return DraftResult(
+                draft_id=plan.id,
+                status=plan.status,
+                source=plan.source,
+                created_at=plan.created_at,
+            ).model_dump(mode="json")
+        except ValidationError as exc:
+            fields = ", ".join(
+                ".".join(map(str, err["loc"])) + " (" + err["type"] + ")"
+                for err in exc.errors(include_input=False, include_context=False)[:10]
+            )
+            return _tool_error("validation_error", fields)
+        except workout_service.InvalidPeriod:
+            return _tool_error(
+                "invalid_period",
+                f"Informe um período válido de até {workout_service.MAX_WINDOW_DAYS} dias.",
+            )
+        except ApiError as exc:
+            return _tool_error(exc.code, exc.detail)
+        except Exception as exc:
+            logger.error("MCP tool failed name=%s error=%s", name, type(exc).__name__)
+            return _tool_error("internal_error", "Não foi possível executar a ferramenta.")
+
+    return StreamableHTTPSessionManager(
+        server,
+        stateless=True,
         json_response=True,
-        transport_security=TransportSecuritySettings(
+        security_settings=TransportSecuritySettings(
             allowed_hosts=[resource.netloc],
             allowed_origins=[f"{resource.scheme}://{resource.netloc}"],
         ),
     )
-
-    @server.tool(annotations=ToolAnnotations(readOnlyHint=True))
-    async def list_workouts(
-        date_from: Annotated[QueryDate, Field(validation_alias="from")],
-        date_to: Annotated[QueryDate, Field(validation_alias="to")],
-        ctx: Context,
-    ) -> WorkoutResults:
-        """Consulta treinos sincronizados no período informado, com início e fim inclusivos."""
-        try:
-            workout_service.resolve_period(date_from, date_to, date_to)
-        except workout_service.InvalidPeriod:
-            raise ToolError(
-                f"Informe um período válido de até {workout_service.MAX_WINDOW_DAYS} dias."
-            ) from None
-
-        request = ctx.request_context.request
-        load: Callable[[dt.date, dt.date], list[WorkoutOut]] = request.state.mcp_load_workouts
-        try:
-            workouts = await run_in_threadpool(load, date_from, date_to)
-        except Exception as exc:
-            logger.error("MCP workout read failed: %s", type(exc).__name__)
-            raise ToolError("Não foi possível consultar o histórico.") from None
-        request_id = str(uuid4())
-        logger.info("MCP workout read request_id=%s", request_id)
-        return WorkoutResults(request_id=request_id, workouts=workouts)
-
-    # Initialises the SDK session manager. FastAPI owns the lifespan and the authenticated route.
-    server.streamable_http_app()
-    return server
 
 
 class _McpResponse(Response):
@@ -108,9 +172,11 @@ class _McpResponse(Response):
         await self.handler(scope, receive, send_uncached)
 
 
-def register_routes(app: FastAPI, settings: Settings, server: FastMCP, oauth: McpOAuth) -> None:
+def register_routes(
+    app: FastAPI, settings: Settings, server: StreamableHTTPSessionManager, oauth: McpOAuth
+) -> None:
     registration = ClientRegistrationOptions(
-        enabled=True, valid_scopes=[READ_SCOPE], default_scopes=[READ_SCOPE]
+        enabled=True, valid_scopes=list(SUPPORTED_SCOPES), default_scopes=[READ_SCOPE]
     )
     revocation = RevocationOptions(enabled=True)
     auth_routes = create_auth_routes(
@@ -146,7 +212,7 @@ def register_routes(app: FastAPI, settings: Settings, server: FastMCP, oauth: Mc
         create_protected_resource_routes(
             resource_url=oauth.resource_url,
             authorization_servers=[oauth.issuer],
-            scopes_supported=[READ_SCOPE],
+            scopes_supported=list(SUPPORTED_SCOPES),
             resource_name=settings.app_name,
         )
     )
@@ -162,5 +228,7 @@ def register_routes(app: FastAPI, settings: Settings, server: FastMCP, oauth: Mc
         user: Annotated[User, Depends(current_user)],
         db: Annotated[Session, Depends(get_session)],
     ) -> Response:
-        request.state.mcp_load_workouts = partial(_load_workouts, db, user.id)
-        return _McpResponse(server.session_manager.handle_request)
+        request.state.mcp_db = db
+        request.state.mcp_user_id = user.id
+        request.state.mcp_rate_limiter = app.state.rate_limiter
+        return _McpResponse(server.handle_request)

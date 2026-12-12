@@ -59,6 +59,8 @@ export interface PlanRecord {
   /** Position in the day, same sequence as the `sets` slots. */
   exerciseOrder: number
   createdAt: Timestamp
+  /** Present only on rows introduced by an accepted MCP plan. */
+  aiPlanId?: string
 }
 
 export interface OutboxEntry {

@@ -86,6 +86,7 @@ services:
       ALLOWED_EMAILS: ""
       GOOGLE_CLIENT_ID: ""
       RATE_LIMIT_PER_MINUTE: "600"
+      MCP_RESOURCE_URL: https://api-e2e:8000/api/v1/mcp
     depends_on:
       - db-e2e
     # db-e2e has no healthcheck: retry the migration until the libSQL server answers.

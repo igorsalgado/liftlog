@@ -47,12 +47,16 @@ def authorization_request(client: TestClient, client_id: str, **params: str) -> 
     )
 
 
-def grant_code(client: TestClient, client_id: str) -> str:
-    response = authorization_request(client, client_id)
+def grant_code(
+    client: TestClient, client_id: str, *, request_drafts: bool = False, allow_drafts: bool = False
+) -> str:
+    scopes = "workouts:read workout_drafts:write" if request_drafts else "workouts:read"
+    response = authorization_request(client, client_id, scope=scopes)
     assert response.status_code == 302, response.text
     request = parse_qs(urlsplit(response.headers["location"]).query)["pedido"][0]
     approved = client.post(
-        "/api/v1/mcp/connection/consent", json={"request": request, "approve": True}
+        "/api/v1/mcp/connection/consent",
+        json={"request": request, "approve": True, "allow_drafts": allow_drafts},
     )
     assert approved.status_code == 200, approved.text
     callback = urlsplit(approved.json()["redirect_url"])
@@ -77,10 +81,11 @@ def exchange_code(
     return client.post(f"{MCP_OAUTH_PATH}/token", data=data | extra)
 
 
-def connect_owner(client: TestClient, google_token: str) -> dict[str, Any]:
+def connect_owner(client: TestClient, google_token: str, *, drafts: bool = False) -> dict[str, Any]:
     assert client.post("/api/v1/auth/google", json={"credential": google_token}).status_code == 200
     oauth_client = register_oauth_client(client)
-    token = exchange_code(client, oauth_client, grant_code(client, oauth_client["client_id"]))
+    code = grant_code(client, oauth_client["client_id"], request_drafts=drafts, allow_drafts=drafts)
+    token = exchange_code(client, oauth_client, code)
     assert token.status_code == 200, token.text
     return token.json()
 
@@ -111,3 +116,36 @@ def call_workouts(
         {"name": "list_workouts", "arguments": {"from": date_from, "to": date_to}},
         token=token,
     )
+
+
+def call_draft(client: TestClient, arguments: dict[str, Any], *, token: str) -> dict[str, Any]:
+    response = send_mcp(
+        client,
+        "tools/call",
+        {"name": "create_workout_draft", "arguments": arguments},
+        token=token,
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["result"]
+
+
+def draft_payload(**overrides: Any) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "idempotency_key": "sample",
+        "name": "Peito e tríceps",
+        "suggested_date": "2026-12-07",
+        "exercises": [
+            {
+                "name": "Supino reto",
+                "category": "peito",
+                "target": {
+                    "sets": 3,
+                    "reps_min": 8,
+                    "reps_max": 12,
+                    "weight_kg": 0,
+                },
+            },
+            {"name": "Tríceps na polia", "category": "triceps"},
+        ],
+    } | overrides
