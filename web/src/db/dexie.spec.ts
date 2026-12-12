@@ -9,18 +9,18 @@ describe('Dexie schema', () => {
     await db.delete()
   })
 
-  it('opens the v2 workout schema with the tables from DATA_MODEL.md', async () => {
+  it('opens the v3 workout schema with local plans and completions', async () => {
     await db.open()
     expect(db.name).toBe(`${DB_NAME}:unbound`)
-    expect(db.verno).toBe(2)
+    expect(db.verno).toBe(3)
     expect(db.tables.map((t) => t.name).sort()).toEqual(
-      ['exercises', 'meta', 'outbox', 'plan', 'sets', 'workouts'].sort(),
+      ['exercises', 'meta', 'outbox', 'plan', 'sets', 'workouts', 'workoutPlans', 'workoutCompletions'].sort(),
     )
     expect(SCHEMA_V2.plan).toBe('id, date, [date+exerciseOrder]')
-    expect(db.plan.schema.indexes.map((i) => i.src)).toEqual(['date', '[date+exerciseOrder]'])
+    expect(db.plan.schema.indexes.map((i) => i.src)).toEqual(['date', '[date+exerciseOrder]', 'aiPlanId'])
   })
 
-  it('upgrades v1 to v2 keeping every existing row and adding an empty plan', async () => {
+  it('upgrades v1 to v3 keeping existing rows and adding empty plan tables', async () => {
     const name = 'treino-test-upgrade'
     const v1 = new Dexie(name)
     v1.version(1).stores(SCHEMA_V1)
@@ -42,17 +42,40 @@ describe('Dexie schema', () => {
     await v1.table('meta').add({ key: 'userId', value: 'u1' })
     v1.close()
 
-    const v2 = new TreinoDB(name)
+    const upgraded = new TreinoDB(name)
     try {
-      await v2.open()
-      expect(v2.verno).toBe(2)
-      expect((await v2.exercises.get('e'))?.name).toBe('Supino')
-      expect((await v2.sets.get('s'))?.reps).toBe(10)
-      expect(await v2.outbox.count()).toBe(1)
-      expect((await v2.meta.get('userId'))?.value).toBe('u1')
-      expect(await v2.plan.count()).toBe(0)
+      await upgraded.open()
+      expect(upgraded.verno).toBe(3)
+      expect((await upgraded.exercises.get('e'))?.name).toBe('Supino')
+      expect((await upgraded.sets.get('s'))?.reps).toBe(10)
+      expect(await upgraded.outbox.count()).toBe(1)
+      expect((await upgraded.meta.get('userId'))?.value).toBe('u1')
+      expect(await upgraded.plan.count()).toBe(0)
+      expect(await upgraded.workoutPlans.count()).toBe(0)
+      expect(await upgraded.workoutCompletions.count()).toBe(0)
     } finally {
-      await v2.delete()
+      await upgraded.delete()
+    }
+  })
+
+  it('upgrades v2 without changing a manual plan', async () => {
+    const name = 'treino-test-manual-plan-upgrade'
+    const v2 = new Dexie(name)
+    v2.version(1).stores(SCHEMA_V1)
+    v2.version(2).stores(SCHEMA_V2)
+    const plan = {
+      id: '2026-12-12:supino', date: '2026-12-12', name: 'Supino', nameNorm: 'supino',
+      category: 'peito', exerciseOrder: 0, createdAt: '2026-12-12T00:00:00.000Z',
+    }
+    await v2.table('plan').add(plan)
+    v2.close()
+
+    const upgraded = new TreinoDB(name)
+    try {
+      expect(await upgraded.plan.get(plan.id)).toEqual(plan)
+      expect(await upgraded.workoutPlans.count()).toBe(0)
+    } finally {
+      await upgraded.delete()
     }
   })
 

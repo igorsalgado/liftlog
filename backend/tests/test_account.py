@@ -180,7 +180,14 @@ def test_export_has_the_user_and_all_rows_including_tombstones(
     assert response.headers["content-disposition"] == 'attachment; filename="treino-dados.json"'
     assert response.headers["cache-control"] == "no-store"
     body = response.json()
-    assert list(body) == ["user", "exercises", "workouts", "sets"]
+    assert list(body) == [
+        "user",
+        "exercises",
+        "workouts",
+        "sets",
+        "workout_plans",
+        "workout_completions",
+    ]
     assert set(body["user"]) == {"id", "email", "name", "picture_url", "created_at"}
     assert body["user"]["id"] == user_id
     assert body["user"]["email"] == "ana@example.com"
@@ -203,7 +210,10 @@ def test_export_has_the_user_and_all_rows_including_tombstones(
 def test_export_of_an_empty_account(api: TestClient, fake_google: FakeGoogle) -> None:
     _login(api, fake_google)
     body = api.get(EXPORT).json()
-    assert (body["exercises"], body["workouts"], body["sets"]) == ([], [], [])
+    assert all(
+        body[key] == []
+        for key in ("exercises", "workouts", "sets", "workout_plans", "workout_completions")
+    )
 
 
 def test_export_requires_a_session(api: TestClient) -> None:

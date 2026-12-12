@@ -19,3 +19,4 @@ class User(Base):
     last_login_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
     mcp_pending_code_hash: Mapped[str | None] = mapped_column(Text)
     mcp_refresh_token_hash: Mapped[str | None] = mapped_column(Text)
+    mcp_granted_scopes: Mapped[str | None] = mapped_column(Text)

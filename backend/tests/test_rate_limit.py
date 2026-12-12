@@ -227,5 +227,11 @@ def test_every_write_route_with_a_session_is_rate_limited(settings: Settings) ->
                 continue
             write_paths.add(path)
             client.request(method.upper(), path)  # 401: no session, after the throttle ran
-    assert write_paths == {SYNC, ME}
+    assert write_paths >= {SYNC, ME}
+    assert write_paths >= {
+        "/api/v1/workouts/{workout_id}/complete",
+        "/api/v1/workout-plans/{plan_id}/accept",
+        "/api/v1/workout-plans/{plan_id}/complete",
+        "/api/v1/workout-plans/{plan_id}/discard",
+    }
     assert throttled == write_paths

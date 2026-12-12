@@ -9,6 +9,8 @@ import { useAuthStore } from '@/stores/auth'
 
 interface Connection {
   connected: boolean
+  scopes: string[]
+  drafts_requested?: boolean
   client_name?: string | null
   callback_host?: string
 }
@@ -19,6 +21,7 @@ const pedido = computed(() => typeof route.query.pedido === 'string' ? route.que
 const connection = ref<Connection>()
 const loading = ref(true)
 const busy = ref(false)
+const allowDrafts = ref(false)
 const message = ref('')
 
 function describeError(error: unknown): string {
@@ -34,6 +37,7 @@ watch([pedido, () => auth.user?.id], async ([request, expectedUser], _, onCleanu
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   connection.value = undefined
+  allowDrafts.value = false
   message.value = ''
   loading.value = true
   try {
@@ -55,7 +59,7 @@ async function decide(approve: boolean) {
   try {
     const result = await requestJson<{ redirect_url: string }>('/mcp/connection/consent', {
       method: 'POST',
-      body: { request: pedido.value, approve },
+      body: { request: pedido.value, approve, allow_drafts: allowDrafts.value },
       expectedUser: auth.user?.id,
     })
     window.location.assign(result.redirect_url)
@@ -70,7 +74,7 @@ async function revoke() {
   message.value = ''
   try {
     await requestJson('/mcp/connection', { method: 'DELETE', expectedUser: auth.user?.id })
-    connection.value = { connected: false }
+    connection.value = { connected: false, scopes: [] }
   } catch (error) {
     message.value = describeError(error)
   } finally {
@@ -81,7 +85,7 @@ async function revoke() {
 
 <template>
   <main>
-    <PageHeader title="Conector LiftLog" subtitle="Acesso de leitura aos treinos" />
+    <PageHeader title="Integrações" />
     <div class="connection">
       <p v-if="loading" role="status">Carregando…</p>
       <p v-if="message" role="alert">{{ message }}</p>
@@ -89,11 +93,22 @@ async function revoke() {
         <p class="card__label">{{ connection.client_name || 'Conector' }}</p>
         <p>{{ connection.callback_host }} quer consultar os treinos sincronizados de {{ auth.user?.email }}.</p>
         <p v-if="connection.connected">A nova conexão substitui o acesso anterior.</p>
-        <van-button type="primary" block :loading="busy" @click="decide(true)">Autorizar leitura</van-button>
+        <label v-if="connection.drafts_requested" class="connection__option">
+          <input v-model="allowDrafts" type="checkbox" :disabled="busy">
+          Permitir que o conector envie rascunhos de treino
+        </label>
+        <van-button type="primary" block :loading="busy" @click="decide(true)">Autorizar acesso</van-button>
         <van-button plain block :disabled="busy" @click="decide(false)">Recusar</van-button>
       </section>
       <section v-else-if="connection" class="card connection__card" aria-label="Estado do conector">
         <p role="status">{{ connection.connected ? 'Conector autorizado.' : 'Nenhum conector autorizado.' }}</p>
+        <dl v-if="connection.connected" class="connection__scopes">
+          <div><dt>Consultar histórico</dt><dd>{{ connection.scopes.includes('workouts:read') ? 'Permitido' : 'Acesso não concedido' }}</dd></div>
+          <div><dt>Enviar rascunhos de treino</dt><dd>{{ connection.scopes.includes('workout_drafts:write') ? 'Permitido' : 'Acesso não concedido' }}</dd></div>
+        </dl>
+        <p v-if="connection.connected && !connection.scopes.includes('workout_drafts:write')">
+          Para receber sugestões, reconecte o LiftLog pelo seu cliente e autorize o envio de rascunhos.
+        </p>
         <van-button v-if="connection.connected" plain block :loading="busy" @click="revoke">
           Revogar acesso
         </van-button>
@@ -115,5 +130,30 @@ async function revoke() {
 
 .connection__card p {
   margin: 0;
+}
+
+.connection__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.connection__scopes {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.connection__scopes > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.connection__scopes dd {
+  margin: 0;
+  text-align: right;
+  color: var(--muted);
 }
 </style>

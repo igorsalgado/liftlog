@@ -12,7 +12,8 @@ from app.core.errors import ApiError
 from app.db import get_session
 from app.models import User
 from app.schemas.sync import ExerciseRow, SetRow, WorkoutRow
-from app.schemas.user import AccountExport, AccountUserOut, UserOut
+from app.schemas.user import AccountCompletion, AccountExport, AccountUserOut, UserOut
+from app.schemas.workout_plans import PlanOut
 from app.services.account import collect_account_data, delete_user
 
 # Logs carry only the user ID and the error type, never the account's data.
@@ -37,6 +38,14 @@ def export_my_data(
         exercises=[ExerciseRow.model_validate(row) for row in data.exercises],
         workouts=[WorkoutRow.model_validate(row) for row in data.workouts],
         sets=[SetRow.model_validate(row) for row in data.sets],
+        workout_plans=[PlanOut.model_validate(row) for row in data.workout_plans],
+        workout_completions=[
+            AccountCompletion.model_validate(
+                {"workout_id": row.id, "completed_at": row.completed_at}
+            )
+            for row in data.workouts
+            if row.completed_at is not None
+        ],
     )
     return JSONResponse(
         content=payload.model_dump(mode="json"),

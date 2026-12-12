@@ -21,6 +21,7 @@ from app.routers import (
     me,
     records,
     sync,
+    workout_plans,
     workouts,
 )
 
@@ -43,7 +44,7 @@ def create_app(
         if mcp_server is None:
             yield
         else:
-            async with mcp_server.session_manager.run():
+            async with mcp_server.run():
                 yield
 
     app = FastAPI(
@@ -82,6 +83,7 @@ def create_app(
     api.include_router(sync.router)
     api.include_router(exercises.router)
     api.include_router(workouts.router)
+    api.include_router(workout_plans.router)
     api.include_router(records.router)
     api.include_router(export.router)
     if oauth is not None:

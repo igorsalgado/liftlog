@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import type { PlanTarget } from '@/api/workoutPlans'
 import { useFlash } from '@/composables/useFlash'
 import { MAX_SETS_PER_EXERCISE } from '@/db/plan'
 import { lastFirstSet } from '@/db/treinoQueries'
@@ -10,6 +11,7 @@ import type { DayEntry } from './planEntries'
 
 const props = defineProps<{
   entry: DayEntry
+  target?: PlanTarget | null
   expanded: boolean
   /** The edit card is open: items stay collapsed and inactive. */
   disabled?: boolean
@@ -51,6 +53,13 @@ const full = computed(() => sets.value.length >= MAX_SETS_PER_EXERCISE)
 const summary = computed(() => {
   if (props.organizing && sets.value.length > 0) return 'Já tem séries'
   return sets.value.length > 0 ? setsLine(sets.value) : 'Sem séries ainda'
+})
+const targetText = computed(() => {
+  const target = props.target
+  if (!target) return ''
+  const reps = target.reps_min === target.reps_max ? target.reps_min : `${target.reps_min}–${target.reps_max}`
+  const weight = target.weight_kg == null ? '' : ` · ${weightText(target.weight_kg)} kg`
+  return `${target.sets} ${target.sets === 1 ? 'série' : 'séries'} de ${reps} reps${weight}`
 })
 const open = computed(() => props.expanded && !props.disabled && !props.organizing)
 const canReorder = computed(() => props.organizing && props.entry.kind === 'planned')
@@ -158,6 +167,7 @@ async function submit() {
         <span class="item__body">
           <span class="item__category">{{ categoryTitle(entry.category) }}</span>
           <span class="item__name">{{ entry.name }}</span>
+          <span v-if="targetText" class="item__target">Meta da IA · {{ targetText }}</span>
           <span class="item__sets">{{ summary }}</span>
         </span>
         <svg v-if="!organizing" class="item__chevron" viewBox="0 0 24 24" aria-hidden="true">
@@ -513,5 +523,10 @@ async function submit() {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.item__target {
+  font-size: 13px;
+  color: var(--accent);
 }
 </style>

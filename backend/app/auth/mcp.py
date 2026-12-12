@@ -34,6 +34,9 @@ from app.db import get_session, retry_read
 from app.models import User
 
 READ_SCOPE = "workouts:read"
+DRAFT_SCOPE = "workout_drafts:write"
+SUPPORTED_SCOPES = (READ_SCOPE, DRAFT_SCOPE)
+LEGACY_SCOPE = [READ_SCOPE]
 CODE_SECONDS = 300
 ACCESS_SECONDS = 3600
 REFRESH_SECONDS = 90 * 24 * 3600
@@ -122,7 +125,7 @@ class McpOAuth:
         client_id = self._seal("client", data)
         client_info.client_id = client_id
         client_info.client_name = name
-        client_info.scope = READ_SCOPE
+        client_info.scope = " ".join(SUPPORTED_SCOPES)
         client_info.client_secret = None if method == "none" else self._client_secret(client_id)
 
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
@@ -146,7 +149,7 @@ class McpOAuth:
             redirect_uris=metadata.redirect_uris,
             client_name=metadata.client_name,
             token_endpoint_auth_method=metadata.token_endpoint_auth_method,
-            scope=READ_SCOPE,
+            scope=" ".join(SUPPORTED_SCOPES),
         )
 
     async def authorize(
@@ -176,13 +179,18 @@ class McpOAuth:
             raise ApiError(400, "mcp_client_invalid", "Conector OAuth inválido.")
         return pending, client
 
-    def decide(self, db: Session, user: User, request: str, approve: bool) -> str:
+    def decide(
+        self, db: Session, user: User, request: str, approve: bool, *, allow_drafts: bool
+    ) -> str:
         pending, _ = self.load_consent(request)
         params = pending.params
         callback = str(params.redirect_uri)
         if not approve:
             return construct_redirect_uri(callback, error="access_denied", state=params.state)
 
+        scopes = [READ_SCOPE]
+        if allow_drafts and DRAFT_SCOPE in (params.scopes or []):
+            scopes.append(DRAFT_SCOPE)
         code = self._seal(
             "code",
             {
@@ -191,6 +199,7 @@ class McpOAuth:
                 "redirect_uri": callback,
                 "redirect_uri_provided_explicitly": params.redirect_uri_provided_explicitly,
                 "code_challenge": params.code_challenge,
+                "scopes": scopes,
             },
             CODE_SECONDS,
         )
@@ -208,7 +217,7 @@ class McpOAuth:
             code=authorization_code,
             client_id=claims["client"],
             subject=claims["sub"],
-            scopes=[READ_SCOPE],
+            scopes=claims.get("scopes", LEGACY_SCOPE),
             expires_at=claims["exp"],
             code_challenge=claims["code_challenge"],
             redirect_uri=AnyUrl(claims["redirect_uri"]),
@@ -217,15 +226,20 @@ class McpOAuth:
         )
 
     def _exchange(
-        self, subject: str, client_id: str, credential: str, *, is_refresh: bool
+        self, subject: str, client_id: str, credential: str, scopes: list[str], *, is_refresh: bool
     ) -> OAuthToken:
-        claims = {"sub": subject, "client": client_id}
+        scopes = list(dict.fromkeys(scopes))
+        scope = " ".join(scopes)
+        claims = {"sub": subject, "client": client_id, "scopes": scopes}
         refresh = self._seal("refresh", claims, REFRESH_SECONDS)
         refresh_hash = _hash(refresh)
         access = self._seal("access", {**claims, "grant": refresh_hash}, ACCESS_SECONDS)
 
         expected = User.mcp_refresh_token_hash if is_refresh else User.mcp_pending_code_hash
-        values: dict[str, str | None] = {"mcp_refresh_token_hash": refresh_hash}
+        values: dict[str, str | None] = {
+            "mcp_refresh_token_hash": refresh_hash,
+            "mcp_granted_scopes": scope,
+        }
         if not is_refresh:
             values["mcp_pending_code_hash"] = None
         with OPEN_SESSION() as db:
@@ -241,7 +255,7 @@ class McpOAuth:
         return OAuthToken(
             access_token=access,
             refresh_token=refresh,
-            scope=READ_SCOPE,
+            scope=scope,
             expires_in=ACCESS_SECONDS,
         )
 
@@ -254,6 +268,7 @@ class McpOAuth:
             authorization_code.subject,
             client.client_id,
             authorization_code.code,
+            authorization_code.scopes,
             is_refresh=False,
         )
 
@@ -267,7 +282,7 @@ class McpOAuth:
             token=refresh_token,
             client_id=claims["client"],
             subject=claims["sub"],
-            scopes=[READ_SCOPE],
+            scopes=claims.get("scopes", LEGACY_SCOPE),
             expires_at=claims["exp"],
             resource=str(self.resource_url),
         )
@@ -281,6 +296,7 @@ class McpOAuth:
             refresh_token.subject,
             client.client_id,
             refresh_token.token,
+            scopes,
             is_refresh=True,
         )
 
@@ -303,7 +319,7 @@ class McpOAuth:
             token=token,
             client_id=claims["client"],
             subject=user_id,
-            scopes=[READ_SCOPE],
+            scopes=claims.get("scopes", LEGACY_SCOPE),
             expires_at=claims["exp"],
             resource=str(self.resource_url),
             claims={"grant": claims["grant"]},
@@ -322,7 +338,7 @@ class McpOAuth:
             db.execute(
                 update(User)
                 .where(User.id == user_id, User.mcp_refresh_token_hash == refresh_hash)
-                .values(mcp_refresh_token_hash=None)
+                .values(mcp_refresh_token_hash=None, mcp_granted_scopes=None)
             )
             db.commit()
 
@@ -350,13 +366,15 @@ def require_mcp_identity(
     )
     if token is None:
         metadata = build_resource_metadata_url(resource_url)
+        advertised = " ".join(SUPPORTED_SCOPES)
         raise ApiError(
             401,
             "not_authenticated",
             "Acesse o LiftLog para autorizar a leitura dos treinos.",
             {
-                "WWW-Authenticate": f'Bearer resource_metadata="{metadata}", scope="{READ_SCOPE}"',
+                "WWW-Authenticate": f'Bearer resource_metadata="{metadata}", scope="{advertised}"',
                 "Cache-Control": "no-store",
             },
         )
     request.state.mcp_user_id = token.subject
+    request.state.mcp_scopes = frozenset(token.scopes)

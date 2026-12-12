@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from conftest import FakeGoogle
 from fastapi.testclient import TestClient
-from mcp_requests import connect_owner, send_mcp
+from mcp_requests import call_draft, connect_owner, draft_payload, send_mcp
 from sqlalchemy import Engine
 from sync_rows import iso, payload, routine, set_row
 
@@ -312,3 +312,44 @@ def test_deleting_an_account_never_touches_another_user(
     assert b.get("/api/v1/me/export").json() == before
     assert [e["id"] for e in b.get("/api/v1/exercises").json()] == [own["exercise"]["id"]]
     assert len(_sync(b)["changes"]["sets"]) == 2
+
+
+def test_draft_api_and_completion_are_isolated(
+    two_users: tuple[TestClient, TestClient],
+    mcp_api: TestClient,
+) -> None:
+    a, b = two_users
+    token_a = connect_owner(mcp_api, "tok-A", drafts=True)["access_token"]
+    plan = call_draft(mcp_api, draft_payload(), token=token_a)["structuredContent"]
+    mine = _own_data(a)["workout"]
+    route = f"/api/v1/workout-plans/{plan['draft_id']}"
+    assert a.get(route).status_code == 200
+    assert b.get("/api/v1/workout-plans").json() == []
+    assert b.get(route).status_code == 404
+    assert (
+        b.post(
+            f"{route}/accept",
+            json={
+                "revision": 1,
+                "planned_date": mine["date"],
+                "payload": a.get(route).json()["payload"],
+            },
+        ).status_code
+        == 404
+    )
+    assert b.post(f"{route}/discard", json={"revision": 1}).status_code == 404
+    set_id = _sync(a)["changes"]["sets"][0]["id"]
+    assert (
+        b.post(
+            f"{route}/complete",
+            json={
+                "revision": 1,
+                "workout_id": mine["id"],
+                "set_ids": [set_id],
+            },
+        ).status_code
+        == 404
+    )
+    workout = f"/api/v1/workouts/{mine['id']}"
+    assert b.get(f"{workout}/completion").status_code == 404
+    assert b.post(f"{workout}/complete", json={"set_ids": [set_id]}).status_code == 404
