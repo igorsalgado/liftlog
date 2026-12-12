@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { showConfirmDialog } from 'vant'
+import { Dialog as VanDialog } from 'vant'
 import 'vant/es/dialog/style'
 import { liveQuery, type Subscription } from 'dexie'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -611,28 +611,24 @@ function planApplied(date: string) {
 }
 
 const confirmingCompletion = ref(false)
+const savingCompletion = ref(false)
+watch(today, () => { confirmingCompletion.value = false })
+
+function requestCompletion() {
+  if (!matching.value.length || savingCompletion.value) return
+  if (todayPlan.value) confirmingCompletion.value = true
+  else void finishWorkout()
+}
+
 async function finishWorkout() {
-  if (!matching.value.length || confirmingCompletion.value) return
-  confirmingCompletion.value = true
-  const date = today.value
+  if (savingCompletion.value) return
+  savingCompletion.value = true
   try {
-    if (todayPlan.value) {
-      try {
-        await showConfirmDialog({
-          title: 'Concluir treino?',
-          message: `Você registrou séries em ${matching.value.length} de ${todayPlan.value.payload.exercises.length} exercício(s) da sugestão.`,
-          confirmButtonText: 'Concluir treino',
-          cancelButtonText: 'Continuar treino',
-        })
-      } catch {
-        return
-      }
-    }
-    if (date === today.value) await conclude()
+    await conclude()
   } catch {
     flash.error('Não foi possível concluir o treino. Tente novamente.')
   } finally {
-    confirmingCompletion.value = false
+    savingCompletion.value = false
   }
 }
 </script>
@@ -772,8 +768,8 @@ async function finishWorkout() {
         <template v-else>
           <button
             type="button" class="treino__finish"
-            :disabled="!matching.length || confirmingCompletion"
-            @click="finishWorkout"
+            :disabled="!matching.length || savingCompletion"
+            @click="requestCompletion"
           >
             Concluir treino
           </button>
@@ -783,6 +779,19 @@ async function finishWorkout() {
           </p>
         </template>
       </div>
+      <VanDialog
+        v-if="todayPlan"
+        v-model:show="confirmingCompletion"
+        aria-label="Concluir treino?"
+        aria-modal="true"
+        :message="`Você registrou séries em ${matching.length} de ${todayPlan.payload.exercises.length} exercício(s) da sugestão.`"
+        show-cancel-button
+        confirm-button-text="Concluir treino"
+        cancel-button-text="Continuar treino"
+        @confirm="finishWorkout"
+      >
+        <template #title>Concluir treino?</template>
+      </VanDialog>
     </template>
   </main>
 </template>
