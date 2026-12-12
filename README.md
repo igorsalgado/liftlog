@@ -13,6 +13,7 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 - **Histórico:** treinos por período (7 dias, 30 dias, tudo), com edição e remoção de séries e opção de desfazer.
 - **RP e Desempenho:** recordes pessoais por exercício e um ranking pela progressão de força estimada em Bíceps, Tríceps, Ombro, Costas, Quadríceps, Posterior de coxa, Glúteos, Panturrilhas e Peito.
 - **Exportar:** gera o treino em Markdown (hoje, 3 ou 7 dias) para compartilhar, copiar ou baixar.
+- **MCP:** disponibiliza a consulta de treinos sincronizados para agentes e rotinas agendadas, com acesso somente de leitura.
 - **Offline:** tudo fica no celular (IndexedDB) e sincroniza quando a conexão volta.
 - **Instalável:** PWA com ícone na tela inicial.
 
@@ -58,6 +59,42 @@ make migrate     # alembic upgrade head
 make build       # build do front
 make up / down   # stack em segundo plano / derrubar
 ```
+
+## MCP para consulta de treinos
+
+O conector usa Streamable HTTP em `/api/v1/mcp`. A ferramenta `list_workouts` recebe `from` e `to` no formato `AAAA-MM-DD`, com as duas datas inclusivas e o mesmo limite de 366 dias da API. O resultado contém `request_id` e `workouts`, com datas, exercícios, categorias, séries, repetições e cargas em kg.
+
+### Testar o conector em prévia
+
+Em `ENV=preview`, o MCP serve dados fictícios por padrão. Use a URL HTTPS da prévia seguida de `/api/v1/mcp` no conector personalizado do seu cliente. A URL deve estar acessível para o serviço que executa a rotina.
+
+1. Peça ao agente para chamar `list_workouts` de `2026-11-23` a `2026-12-06`. O resultado esperado é uma evolução no supino de 60 kg × 8 para 62,5 kg × 8.
+2. Agende a mesma consulta uma vez e peça que o resumo inclua o `request_id`. Confira se o valor coincide com uma nova chamada nos logs da prévia no horário agendado.
+
+Para testar localmente, configure `MCP_MODE=demo` no `.env`, suba `make dev` e use `http://localhost:8000/api/v1/mcp` com um cliente local.
+
+### Habilitar o histórico real
+
+Configure um provedor OAuth para conectores MCP com login via Google, Authorization Code com PKCE, registro de cliente compatível com o agente e renovação de acesso para execuções agendadas. O LiftLog publica os metadados do recurso e valida o token a cada requisição por introspecção. [Autorização do MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+
+No ambiente da API, configure:
+
+| Variável | Valor |
+| --- | --- |
+| `MCP_MODE` | `oauth` |
+| `MCP_RESOURCE_URL` | URL HTTPS exata do endpoint, por exemplo `https://meu-liftlog.vercel.app/api/v1/mcp` |
+| `MCP_OAUTH_ISSUER` | URL do emissor OAuth |
+| `MCP_INTROSPECTION_URL` | Endpoint HTTPS de introspecção (RFC 7662) |
+| `MCP_INTROSPECTION_CLIENT_ID` | Identificador da credencial que o backend usa para introspecção |
+| `MCP_INTROSPECTION_CLIENT_SECRET` | Segredo dessa credencial, configurado no servidor |
+
+O provedor deve retornar `active`, `exp`, a audiência `aud` com a URL do MCP, o escopo `workouts:read` e a claim `google_sub`. Preencha `google_sub` no provedor com o identificador verificado da conta Google. O backend usa esse identificador para localizar uma conta já cadastrada no LiftLog. A integração reaproveita o esquema atual do Turso.
+
+Depois de autorizar o conector, rode uma consulta manual e agende uma segunda execução para depois do vencimento do primeiro token. Isso verifica se o cliente renova o acesso automaticamente. Para o uso semanal, configure a rotina no cliente com uma instrução como:
+
+> Consulte os treinos das duas últimas semanas completas no LiftLog. Compare a frequência e a evolução de carga e repetições por exercício e entregue um resumo.
+
+Em produção, o MCP fica desabilitado até a configuração OAuth. Use `MCP_MODE=off` para desabilitá-lo em qualquer ambiente.
 
 ## Estrutura
 

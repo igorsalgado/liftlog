@@ -4,15 +4,18 @@ One section per route. Each new route with data adds its test here, with users A
 logged in through separate clients (separate cookie jars).
 """
 
+import time
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 from conftest import FakeGoogle
 from fastapi.testclient import TestClient
+from mcp_requests import send_mcp
 from sqlalchemy import Engine
 from sync_rows import iso, payload, routine, set_row
 
+from app.config import MCP_PATH
 from app.core.categories import CATEGORIES
 
 
@@ -191,6 +194,54 @@ def test_workouts_return_only_own_data(two_users: tuple[TestClient, TestClient])
     assert seen["id"] == own["workout"]["id"] != mine["workout"]["id"]
     assert (seen["exercise_count"], seen["set_count"]) == (1, 2)
     assert {s["reps"] for s in seen["exercises"][0]["sets"]} == {3}
+
+
+def test_mcp_workouts_follow_the_token_account_and_recheck_revocation(
+    two_users: tuple[TestClient, TestClient], mcp_api: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    a, b = two_users
+    _own_data(a, reps=10, weight_kg=100)
+    _own_data(b, reps=3, weight_kg=5.5)
+    claims = {
+        "token-A": {
+            "active": True,
+            "aud": [f"https://testserver{MCP_PATH}"],
+            "scope": "workouts:read",
+            "exp": int(time.time()) + 60,
+            "google_sub": "sub-A",
+        },
+        "token-B": {
+            "active": True,
+            "aud": f"https://testserver{MCP_PATH}",
+            "scope": "workouts:read",
+            "exp": int(time.time()) + 60,
+            "google_sub": "sub-B",
+        },
+    }
+    monkeypatch.setattr("app.auth.mcp._introspect", lambda token, _: claims[token])
+    window = {"from": "2026-12-01", "to": "2026-12-31"}
+    for name, owner, other in (("A", a, b), ("B", b, a)):
+        reply = send_mcp(
+            mcp_api,
+            "tools/call",
+            {"name": "list_workouts", "arguments": {**window, "user_id": _user_id(other)}},
+            token=f"token-{name}",
+        )
+        assert reply.status_code == 200
+        result = reply.json()["result"]
+        assert result.get("isError") is False, result
+        assert result["structuredContent"]["workouts"] == (
+            owner.get("/api/v1/workouts", params=window).json()
+        )
+
+    claims["token-A"]["active"] = False
+    assert send_mcp(mcp_api, "tools/list", token="token-A").status_code == 401
+    assert (
+        mcp_api.get(
+            "/api/v1/workouts", params=window, headers={"Authorization": "Bearer token-B"}
+        ).status_code
+        == 401
+    )
 
 
 def test_export_contains_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:

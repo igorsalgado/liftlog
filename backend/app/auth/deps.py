@@ -24,11 +24,13 @@ def get_google_verifier(settings: Annotated[Settings, Depends(get_settings)]) ->
 
 
 def _session_user_id(
+    request: Request,
     settings: Annotated[Settings, Depends(get_settings)],
     token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
     x_expected_user: Annotated[str | None, Header()] = None,
 ) -> str:
-    user_id = read_session_token(token, settings)
+    # Set only by the dedicated MCP route's bearer-token dependency.
+    user_id = getattr(request.state, "mcp_user_id", None) or read_session_token(token, settings)
     # Tabs can share a cookie while keeping a different account in their in-memory state.
     if x_expected_user is not None and x_expected_user != user_id:
         raise ApiError(401, "not_authenticated", "Não autenticado.")

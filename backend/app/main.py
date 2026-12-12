@@ -1,5 +1,6 @@
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, Depends, FastAPI
 
@@ -9,7 +10,7 @@ from app.core.errors import register_error_handlers
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.telemetry import RequestStatsMiddleware
-from app.routers import auth, exercises, export, health, me, records, sync, workouts
+from app.routers import auth, exercises, export, health, mcp, me, records, sync, workouts
 
 API_PREFIX = "/api/v1"
 DOCS_PATH = f"{API_PREFIX}/docs"
@@ -21,12 +22,23 @@ def create_app(
     """`clock` feeds the rate limiter (monotonic seconds); tests inject a fake one."""
     settings = settings or get_settings()
     expose_docs = settings.env != "production"
+    mcp_server = None if settings.effective_mcp_mode == "off" else mcp.create_server(settings)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if mcp_server is None:
+            yield
+        else:
+            async with mcp_server.session_manager.run():
+                yield
+
     app = FastAPI(
         title=settings.app_name,
         version=settings.version,
         docs_url=DOCS_PATH if expose_docs else None,
         redoc_url=None,
         openapi_url=f"{API_PREFIX}/openapi.json" if expose_docs else None,
+        lifespan=lifespan,
     )
     # Routes read settings through this dependency, so tests/instances stay consistent.
     app.dependency_overrides[get_settings] = lambda: settings
@@ -59,6 +71,8 @@ def create_app(
     api.include_router(records.router)
     api.include_router(export.router)
     app.include_router(api)
+    if mcp_server is not None:
+        mcp.register_routes(app, settings, mcp_server)
     return app
 
 

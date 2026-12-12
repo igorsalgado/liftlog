@@ -219,6 +219,24 @@ def api(migrated_engine: Engine, make_client: Callable[..., TestClient]) -> Test
 
 
 @pytest.fixture
+def mcp_api(
+    migrated_engine: Engine,
+    make_client: Callable[..., TestClient],
+    settings: Settings,
+) -> Iterator[TestClient]:
+    config = settings.model_dump() | {
+        "mcp_mode": "oauth",
+        "mcp_resource_url": "https://testserver/api/v1/mcp",
+        "mcp_oauth_issuer": "https://auth.example.com",
+        "mcp_introspection_url": "https://auth.example.com/oauth/introspect",
+        "mcp_introspection_client_id": "test-resource",
+        "mcp_introspection_client_secret": "test-secret",
+    }
+    with make_client(migrated_engine, Settings(_env_file=None, **config)) as client:
+        yield client
+
+
+@pytest.fixture
 def alembic_config() -> Config:
     backend_dir = Path(__file__).resolve().parents[1]
     config = Config(str(backend_dir / "alembic.ini"))
