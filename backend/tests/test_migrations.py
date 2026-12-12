@@ -43,7 +43,7 @@ def test_mcp_upgrade_preserves_existing_user_after_a_partial_attempt(
             "INSERT INTO users (id, google_sub, email, created_at) "
             "VALUES ('owner', 'sub-owner', 'owner@example.com', '2026-12-12T00:00:00.000000Z')"
         )
-        db.exec_driver_sql("ALTER TABLE users ADD COLUMN mcp_pending_code_hash VARCHAR(64)")
+        db.exec_driver_sql("ALTER TABLE users ADD COLUMN mcp_pending_code_hash TEXT")
 
     command.upgrade(alembic_config, "head")
     with engine.connect() as db:

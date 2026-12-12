@@ -25,7 +25,7 @@ def upgrade() -> None:
         existing = {col["name"] for col in sa.inspect(op.get_bind()).get_columns("users")}
     for name in COLUMNS:
         if name not in existing:
-            op.add_column("users", sa.Column(name, sa.String(64), nullable=True))
+            op.add_column("users", sa.Column(name, sa.Text(), nullable=True))
 
 
 def downgrade() -> None:

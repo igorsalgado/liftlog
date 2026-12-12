@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import String
+from sqlalchemy import String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
@@ -17,5 +17,5 @@ class User(Base):
     picture_url: Mapped[str | None] = mapped_column(String(1024))
     created_at: Mapped[dt.datetime] = mapped_column(UTCDateTime, default=utcnow)
     last_login_at: Mapped[dt.datetime | None] = mapped_column(UTCDateTime)
-    mcp_pending_code_hash: Mapped[str | None] = mapped_column(String(64))
-    mcp_refresh_token_hash: Mapped[str | None] = mapped_column(String(64))
+    mcp_pending_code_hash: Mapped[str | None] = mapped_column(Text)
+    mcp_refresh_token_hash: Mapped[str | None] = mapped_column(Text)
