@@ -219,6 +219,22 @@ def api(migrated_engine: Engine, make_client: Callable[..., TestClient]) -> Test
 
 
 @pytest.fixture
+def mcp_api(
+    migrated_engine: Engine,
+    make_client: Callable[..., TestClient],
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[TestClient]:
+    monkeypatch.setattr("app.db.get_engine", lambda: migrated_engine)
+    config = settings.model_dump() | {
+        "mcp_resource_url": "https://testserver/api/v1/mcp",
+        "mcp_redirect_uris": ["https://agent.example/callback"],
+    }
+    with make_client(migrated_engine, Settings(_env_file=None, **config), csrf=True) as client:
+        yield client
+
+
+@pytest.fixture
 def alembic_config() -> Config:
     backend_dir = Path(__file__).resolve().parents[1]
     config = Config(str(backend_dir / "alembic.ini"))

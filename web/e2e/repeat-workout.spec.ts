@@ -17,22 +17,22 @@ import {
   warmUp,
 } from './helpers'
 
-// B-45 (a): repeat the last workout as today's plan, offline, with Desfazer.
-test('repeats the last workout offline, undoes it, picks another one and registers', async ({
+// Repeat the workout from three days earlier as today's plan, offline, with Desfazer.
+test('repeats the suggested workout offline, undoes it, picks another one and registers', async ({
   page,
   context,
 }) => {
   await login(page, uniqueEmail('repeat'))
   await seedWorkouts(page, [
     {
-      daysAgo: 1,
+      daysAgo: 3,
       exercises: [
         { name: 'Puxada alta', category: 'costas', sets: [[10, 40], [10, 40]] },
         { name: 'Remada curvada', category: 'costas', sets: [[10, 30]] },
       ],
     },
     {
-      daysAgo: 3,
+      daysAgo: 1,
       exercises: [
         { name: 'Supino reto', category: 'peito', sets: [[10, 50]] },
         { name: 'Crucifixo', category: 'peito', sets: [[12, 14]] },
@@ -47,8 +47,8 @@ test('repeats the last workout offline, undoes it, picks another one and registe
   await warmUp(page)
   await goOffline(context, page)
 
-  // Empty day: the most recent workout is offered, labelled with what will be copied.
-  const repeat = page.getByRole('button', { name: new RegExp(`^Repetir treino de ${yesterday}`) })
+  // The shortcut still points three days back when yesterday also has a workout.
+  const repeat = page.getByRole('button', { name: new RegExp(`^Repetir treino de ${threeDaysAgo}`) })
   await expect(repeat).toContainText('Treino de costas · 2 exercícios')
   await expect(page.getByRole('button', { name: 'Outros treinos' })).toBeVisible()
 
@@ -63,7 +63,7 @@ test('repeats the last workout offline, undoes it, picks another one and registe
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Treino de costas')
   // Set 1 is pre-filled from the source workout.
   await expect(treinoItem(page, 'Puxada alta').getByLabel('Kg da série 1')).toHaveValue('40')
-  await expect(treinoItem(page, 'Puxada alta')).toContainText(`Do treino de ${yesterday}`)
+  await expect(treinoItem(page, 'Puxada alta')).toContainText(`Do treino de ${threeDaysAgo}`)
   // The plan is local: nothing pending.
   expect(await outboxCount(page)).toBe(0)
   await expect(syncChip(page)).toHaveText('Offline')
@@ -74,12 +74,12 @@ test('repeats the last workout offline, undoes it, picks another one and registe
   await expect(page.getByRole('region', { name: 'Exercício atual' })).toBeVisible()
   await expect(repeat).toBeVisible()
 
-  // "Outros treinos" lists both workouts; picking the older one copies it.
+  // "Outros treinos" also lets the user copy yesterday's workout.
   await page.getByRole('button', { name: 'Outros treinos' }).click()
   const picker = page.getByRole('group', { name: 'Outros treinos' })
   await expect(picker.getByRole('button')).toHaveCount(3) // two workouts + Fechar
   await expect(picker).toContainText('Treino de peito e ombro')
-  await expect(picker).toContainText(`${threeDaysAgo} · 3 ex.`)
+  await expect(picker).toContainText(`${yesterday} · 3 ex.`)
   await picker.getByRole('button', { name: /Treino de peito e ombro/ }).click()
   await expect(flash(page)).toContainText('3 exercícios adicionados ao plano.')
   await expect(list.getByRole('listitem')).toHaveCount(3)
@@ -101,7 +101,7 @@ test('repeat skips exercises that are already in today\'s workout', async ({ pag
   await login(page, uniqueEmail('repeat-dup'))
   await seedWorkouts(page, [
     {
-      daysAgo: 2,
+      daysAgo: 3,
       exercises: [
         { name: 'Supino reto', category: 'peito', sets: [[10, 50]] },
         { name: 'Crucifixo', category: 'peito', sets: [[12, 14]] },
@@ -114,7 +114,7 @@ test('repeat skips exercises that are already in today\'s workout', async ({ pag
   await planner.getByRole('combobox', { name: 'Exercício' }).fill('Crucifixo')
   await planner.getByRole('combobox', { name: 'Exercício' }).press('Enter')
   await expect(planner.getByRole('combobox', { name: 'Exercício' })).toHaveValue('')
-  await page.getByRole('button', { name: /^Trazer do último treino/ }).click()
+  await page.getByRole('button', { name: /^Trazer do treino de/ }).click()
   await expect(flash(page)).toContainText('1 exercício adicionado. 1 já estava no treino.')
   await expect(page.getByRole('list', { name: 'Exercícios de hoje' }).getByRole('listitem')).toHaveCount(2)
 })

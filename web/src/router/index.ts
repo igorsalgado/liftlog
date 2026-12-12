@@ -3,6 +3,8 @@ import {
   createWebHistory,
   type Router,
   type RouterHistory,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
   type RouteRecordRaw,
 } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
@@ -26,8 +28,22 @@ export const routes: RouteRecordRaw[] = [
   { path: '/rp', name: 'rp', component: () => import('@/views/RpView.vue') },
   { path: '/exportar', name: 'exportar', component: () => import('@/views/ExportarView.vue') },
   { path: '/perfil', name: 'perfil', component: () => import('@/views/PerfilView.vue') },
+  { path: '/integracoes', name: 'integracoes', component: () => import('@/views/McpConnectionView.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
+
+export function afterLogin(pedido: unknown): RouteLocationRaw {
+  return typeof pedido === 'string' && pedido.length > 0
+    ? { name: 'integracoes', query: { pedido } }
+    : { path: '/' }
+}
+
+function loginRedirect(route: RouteLocationNormalized): RouteLocationRaw {
+  const pedido = route.name === 'integracoes' && route.query.pedido
+  return typeof pedido === 'string'
+    ? { name: 'login', query: { pedido } }
+    : { path: '/login' }
+}
 
 /** No session → `/login`; session on `/login` → `/` (UI_SPEC "Navegação"). Needs an active Pinia. */
 export function installAuthGuard(router: Router): void {
@@ -38,15 +54,15 @@ export function installAuthGuard(router: Router): void {
       if (await auth.hydrate()) {
         void auth.loadMe().then(() => {
           if (!auth.isAuthenticated && !router.currentRoute.value.meta.public) {
-            return router.replace('/login')
+            return router.replace(loginRedirect(router.currentRoute.value))
           }
         })
       } else {
         await auth.loadMe()
       }
     }
-    if (to.meta.public) return auth.isAuthenticated ? { path: '/' } : true
-    return auth.isAuthenticated ? true : { path: '/login' }
+    if (to.meta.public) return auth.isAuthenticated ? afterLogin(to.query.pedido) : true
+    return auth.isAuthenticated ? true : loginRedirect(to)
   })
 }
 

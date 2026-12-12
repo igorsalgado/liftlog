@@ -10,6 +10,8 @@
   "rewrites": [
     { "source": "/privacidade", "destination": "/privacidade.html" },
     { "source": "/termos", "destination": "/termos.html" },
+    { "source": "/.well-known/oauth-protected-resource/api/v1/mcp", "destination": "/api/index.py" },
+    { "source": "/.well-known/oauth-authorization-server", "destination": "/api/index.py" },
     { "source": "/api/(.*)", "destination": "/api/index.py" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],

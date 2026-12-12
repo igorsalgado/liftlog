@@ -8,11 +8,12 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 
 ## Funcionalidades
 
-- **Treino:** registra série a série (reps × kg), com a carga da série anterior já preenchida. Dá para planejar os exercícios do dia antes de começar e repetir o último treino com um toque.
+- **Treino:** registra série a série (reps × kg), com a carga da série anterior já preenchida. Dá para planejar os exercícios do dia, repetir o treino de três dias atrás com um toque ou escolher outro treino do histórico.
 - **Novo RP:** ao bater o recorde de carga de um exercício, o app avisa e mostra quanto a categoria evoluiu nos últimos 90 dias.
 - **Histórico:** treinos por período (7 dias, 30 dias, tudo), com edição e remoção de séries e opção de desfazer.
 - **RP e Desempenho:** recordes pessoais por exercício e um ranking pela progressão de força estimada em Bíceps, Tríceps, Ombro, Costas, Quadríceps, Posterior de coxa, Glúteos, Panturrilhas e Peito.
 - **Exportar:** gera o treino em Markdown (hoje, 3 ou 7 dias) para compartilhar, copiar ou baixar.
+- **MCP:** disponibiliza a consulta de treinos sincronizados para agentes e rotinas agendadas, com acesso somente de leitura.
 - **Offline:** tudo fica no celular (IndexedDB) e sincroniza quando a conexão volta.
 - **Instalável:** PWA com ícone na tela inicial.
 
@@ -58,6 +59,35 @@ make migrate     # alembic upgrade head
 make build       # build do front
 make up / down   # stack em segundo plano / derrubar
 ```
+
+## MCP para consulta de treinos
+
+O endpoint de produção é `https://meu-liftlog.vercel.app/api/v1/mcp`. Ele usa MCP Streamable HTTP e publica a ferramenta de leitura `list_workouts`. Informe `from` e `to` em `AAAA-MM-DD`, com datas inclusivas e o mesmo limite de 366 dias da API. O resultado contém `request_id` e `workouts`, com datas, exercícios, categorias, séries, repetições e cargas em kg.
+
+### Conectar no Claude
+
+1. Em **Conectores → Adicionar conector personalizado**, informe o nome **LiftLog** e a URL HTTPS do MCP.
+2. Entre com Google no LiftLog e confira o destino e a conta na tela de autorização. Selecione **Autorizar leitura**.
+3. Peça ao Claude para chamar `list_workouts` com as datas de dois treinos já sincronizados. Confira os resultados no histórico do LiftLog.
+4. Agende uma execução de teste no próprio cliente. Peça para incluir o `request_id` no resumo e confira se a execução feita em segundo plano gerou uma nova chamada. Para validar a renovação, rode também depois de o primeiro token expirar.
+
+Para a rotina semanal, use uma instrução como:
+
+> Consulte os treinos das duas últimas semanas completas no LiftLog. Compare a frequência e a evolução de carga e repetições por exercício e entregue um resumo.
+
+Cada conta tem uma conexão ativa. Autorizar outra conexão e concluir sua vinculação substitui a anterior. Para revogar, vá a **Perfil → Conector LiftLog → Revogar acesso**.
+
+### Configuração
+
+O próprio LiftLog fornece OAuth com registro de clientes, autorização via Google, PKCE e renovação de tokens. As duas colunas de autorização em `users` são adicionadas pelo Alembic no deploy. A migração preserva usuários e treinos existentes. [Autorização do MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization)
+
+| Variável | Uso |
+| --- | --- |
+| `MCP_ENABLED` | `false` desativa o conector. |
+| `MCP_RESOURCE_URL` | URL canônica terminada em `/api/v1/mcp`. Obrigatória para ativar o conector em desenvolvimento ou prévia. |
+| `MCP_REDIRECT_URIS` | URLs de callback OAuth autorizadas, separadas por vírgula. O padrão permite o callback do Claude. Para outro cliente, configure a URL exata indicada por ele. |
+
+O domínio de produção do LiftLog já é o padrão em `ENV=production`. Em um ambiente com outra URL, configure também o login Google para essa origem. Em desenvolvimento, inicialize o esquema com `make migrate` e, se for testar o conector, configure `MCP_RESOURCE_URL=http://localhost:8000/api/v1/mcp` e a URL de callback do seu cliente. O endereço que o cliente remoto usa em produção precisa ser HTTPS.
 
 ## Estrutura
 

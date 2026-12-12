@@ -108,6 +108,9 @@ async function deleteAccount() {
       </section>
 
       <div class="perfil__actions">
+        <van-button block plain to="/integracoes">
+          Conector LiftLog
+        </van-button>
         <van-button block plain :loading="busy === 'logout'" :disabled="busy !== null" @click="logout">
           Sair
         </van-button>

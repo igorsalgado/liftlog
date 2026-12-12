@@ -42,7 +42,7 @@ describe('RepeatWorkout', () => {
     expect(wrapper.get('.repeat__subtitle').text()).toBe('Treino de costas e quadríceps · 1 exercício')
   })
 
-  it('tapping the main button picks the last workout', async () => {
+  it('tapping the main button picks the suggested workout', async () => {
     const wrapper = mountIt([LAST, OTHER])
     await wrapper.get('.repeat__main').trigger('click')
     expect(wrapper.emitted('pick')).toEqual([[LAST]])
@@ -51,9 +51,9 @@ describe('RepeatWorkout', () => {
   it('planner variant: compact button whose aria-label says what will be copied', () => {
     const wrapper = mountIt([LAST], 'planner')
     const button = wrapper.get('.repeat__main')
-    expect(button.text()).toBe('Trazer do último treino')
+    expect(button.text()).toBe('Trazer do treino de 05/12')
     expect(button.attributes('aria-label')).toBe(
-      'Trazer do último treino: Treino de peito, ombro e bíceps · 7 exercícios, de 05/12',
+      'Trazer do treino de 05/12: Treino de peito, ombro e bíceps · 7 exercícios',
     )
     expect(wrapper.find('.repeat__subtitle').exists()).toBe(false)
   })

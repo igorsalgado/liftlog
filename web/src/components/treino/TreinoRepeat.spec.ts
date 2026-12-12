@@ -14,9 +14,10 @@ import { localToday } from './format'
 const USER = '11111111-1111-4111-8111-111111111111'
 const TODAY = localToday()
 const YESTERDAY = addDays(TODAY, -1)
-const label = `${YESTERDAY.slice(8, 10)}/${YESTERDAY.slice(5, 7)}`
+const THREE_DAYS_AGO = addDays(TODAY, -3)
+const label = `${THREE_DAYS_AGO.slice(8, 10)}/${THREE_DAYS_AGO.slice(5, 7)}`
 
-async function seedLast() {
+async function seedWorkout(date = THREE_DAYS_AGO) {
   await setMeta(USER_ID_META_KEY, USER)
   const rows = [
     ['Supino reto', 'peito'],
@@ -25,7 +26,7 @@ async function seedLast() {
   for (const [order, [name, category]] of rows.entries()) {
     await saveExercise({
       exercise: { id: exerciseId(USER, name), name, nameNorm: name.toLowerCase(), category },
-      workout: { id: workoutId(USER, YESTERDAY), date: YESTERDAY },
+      workout: { id: workoutId(USER, date), date },
       exerciseOrder: order,
       sets: [{ id: newSetId(), setNumber: 1, reps: 10, weightKg: 20 }],
     })
@@ -41,7 +42,7 @@ async function mountEmpty() {
   return wrapper
 }
 
-describe('Repetir último treino on the Treino screen (B-42)', () => {
+describe('Repeat a workout on the Treino screen', () => {
   beforeEach(async () => {
     await Promise.all(db.tables.map((t) => t.clear()))
   })
@@ -55,7 +56,8 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
   })
 
   it('empty day: shows what will be copied, and one tap fills the plan with a flash and Desfazer', async () => {
-    await seedLast()
+    await seedWorkout(YESTERDAY)
+    await seedWorkout()
     const wrapper = await mountEmpty()
     await vi.waitFor(() => expect(wrapper.find('.repeat__title').exists()).toBe(true))
     expect(wrapper.get('.repeat__title').text()).toBe(`Repetir treino de ${label}`)
@@ -81,8 +83,8 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
     wrapper.unmount()
   })
 
-  it('with a day already planned, the planner offers "Trazer do último treino" and skips duplicates', async () => {
-    await seedLast()
+  it('with a day already planned, the planner offers the suggested date and skips duplicates', async () => {
+    await seedWorkout()
     await planExercise({ userId: USER, date: TODAY, name: 'Supino reto', category: 'peito' })
     const wrapper = mount(TreinoView, { attachTo: document.body })
     await vi.waitFor(() => expect(wrapper.find('li[data-kind]').exists()).toBe(true))
@@ -91,6 +93,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
 
     await wrapper.findAll('button').find((b) => b.text() === 'Planejar mais')!.trigger('click')
     await vi.waitFor(() => expect(wrapper.find('.repeat__main').exists()).toBe(true))
+    expect(wrapper.get('.repeat__main').text()).toBe(`Trazer do treino de ${label}`)
     await wrapper.get('.repeat__main').trigger('click')
     await vi.waitFor(() => expect(current()?.message).toBe('1 exercício adicionado. 1 já estava no treino.'))
     expect((await listPlan(TODAY)).map((p) => p.name)).toEqual(['Supino reto', 'Rosca direta'])
@@ -98,7 +101,7 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
   })
 
   it('when everything is already in the day, an info flash and nothing is added', async () => {
-    await seedLast()
+    await seedWorkout()
     await planExercise({ userId: USER, date: TODAY, name: 'Supino reto', category: 'peito' })
     await planExercise({ userId: USER, date: TODAY, name: 'Rosca direta', category: 'biceps' })
     const wrapper = mount(TreinoView, { attachTo: document.body })
@@ -111,6 +114,18 @@ describe('Repetir último treino on the Treino screen (B-42)', () => {
     )
     expect(current()?.kind).toBe('info')
     expect(await db.plan.count()).toBe(2)
+    wrapper.unmount()
+  })
+
+  it('keeps manual selection available if there is no workout three days ago', async () => {
+    await seedWorkout(YESTERDAY)
+    const wrapper = await mountEmpty()
+    await vi.waitFor(() => expect(wrapper.find('.repeat__others').exists()).toBe(true))
+    expect(wrapper.find('.repeat__main').exists()).toBe(false)
+    await wrapper.get('.repeat__others').trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.repeat__option')).toHaveLength(1))
+    await wrapper.get('.repeat__option').trigger('click')
+    await vi.waitFor(async () => expect(await db.plan.count()).toBe(2))
     wrapper.unmount()
   })
 })

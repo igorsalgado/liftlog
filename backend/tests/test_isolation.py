@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from conftest import FakeGoogle
 from fastapi.testclient import TestClient
+from mcp_requests import connect_owner, send_mcp
 from sqlalchemy import Engine
 from sync_rows import iso, payload, routine, set_row
 
@@ -191,6 +192,42 @@ def test_workouts_return_only_own_data(two_users: tuple[TestClient, TestClient])
     assert seen["id"] == own["workout"]["id"] != mine["workout"]["id"]
     assert (seen["exercise_count"], seen["set_count"]) == (1, 2)
     assert {s["reps"] for s in seen["exercises"][0]["sets"]} == {3}
+
+
+def test_mcp_workouts_and_connection_revocation_only_affect_the_token_owner(
+    two_users: tuple[TestClient, TestClient], mcp_api: TestClient
+) -> None:
+    a, b = two_users
+    _own_data(a, reps=10, weight_kg=100)
+    _own_data(b, reps=3, weight_kg=5.5)
+    token_a = connect_owner(mcp_api, "tok-A")["access_token"]
+    token_b = connect_owner(mcp_api, "tok-B")["access_token"]
+
+    window = {"from": "2026-12-01", "to": "2026-12-31"}
+    for token, owner, other in ((token_a, a, b), (token_b, b, a)):
+        reply = send_mcp(
+            mcp_api,
+            "tools/call",
+            {"name": "list_workouts", "arguments": {**window, "user_id": _user_id(other)}},
+            token=token,
+        )
+        assert reply.status_code == 200
+        result = reply.json()["result"]
+        assert result.get("isError") is False, result
+        assert result["structuredContent"]["workouts"] == (
+            owner.get("/api/v1/workouts", params=window).json()
+        )
+
+    assert mcp_api.delete("/api/v1/mcp/connection").status_code == 204
+    assert send_mcp(mcp_api, "tools/list", token=token_b).status_code == 401
+    assert send_mcp(mcp_api, "tools/list", token=token_a).status_code == 200
+    mcp_api.cookies.clear()
+    assert (
+        mcp_api.get(
+            "/api/v1/workouts", params=window, headers={"Authorization": f"Bearer {token_a}"}
+        ).status_code
+        == 401
+    )
 
 
 def test_export_contains_only_own_data(two_users: tuple[TestClient, TestClient]) -> None:

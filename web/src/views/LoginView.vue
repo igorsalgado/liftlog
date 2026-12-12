@@ -6,6 +6,7 @@ import 'vant/es/skeleton/style'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '@/config'
+import { afterLogin } from '@/router'
 import { loginErrorMessage, type LoginCredentials, useAuthStore } from '@/stores/auth'
 
 interface GoogleIdApi {
@@ -39,7 +40,7 @@ async function submit(credentials: LoginCredentials) {
   busy.value = true
   try {
     await auth.login(credentials)
-    await router.replace('/')
+    await router.replace(afterLogin(route.query.pedido))
   } catch (err) {
     error.value = loginErrorMessage(err)
   } finally {
