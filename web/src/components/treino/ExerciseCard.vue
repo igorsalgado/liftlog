@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { lastSets } from '@/db/treinoQueries'
 import type { ExerciseRecord, SetRecord } from '@/db/types'
-import { CATEGORIES, categoryTitle, type Category } from '@/domain/categories'
+import type { Category } from '@/domain/categories'
 import { normalize } from '@/domain/normalize'
 import { parseReps, parseWeight, weightText } from './format'
+import ExerciseFields from './ExerciseFields.vue'
 
 export interface CardDraft {
   name: string
@@ -22,11 +23,9 @@ export interface CardResult {
 
 const MIN_SETS = 1
 const MAX_SETS = 10
-const MAX_SUGGESTIONS = 6
 
 const props = defineProps<{ draft: CardDraft; exercises: ExerciseRecord[]; today: string }>()
 const emit = defineEmits<{
-  'focus-exercise': [focused: boolean]
   change: [value: { name: string; category: Category }]
   save: [value: CardResult]
   remove: []
@@ -50,10 +49,8 @@ const rows = ref<Row[]>(
   })),
 )
 const placeholders = ref<SetRecord[]>([])
-const nameFocused = ref(false)
 const error = ref('')
-const nameInput = ref<HTMLInputElement | null>(null)
-const uid = Math.random().toString(36).slice(2, 8)
+const fields = ref<InstanceType<typeof ExerciseFields>>()
 
 watch([name, category], () => emit('change', { name: name.value, category: category.value }), {
   immediate: true,
@@ -61,13 +58,6 @@ watch([name, category], () => emit('change', { name: name.value, category: categ
 
 const nameNorm = computed(() => normalize(name.value))
 const matched = computed(() => props.exercises.find((e) => e.nameNorm === nameNorm.value))
-
-const suggestions = computed(() =>
-  props.exercises
-    .filter((e) => e.nameNorm !== nameNorm.value && e.nameNorm.includes(nameNorm.value))
-    .slice(0, MAX_SUGGESTIONS),
-)
-const showSuggestions = computed(() => nameFocused.value && suggestions.value.length > 0)
 
 const untouched = () => rows.value.every((r) => !r.repsTouched && !r.kgTouched)
 
@@ -95,13 +85,7 @@ watch(
 function pick(exercise: ExerciseRecord) {
   name.value = exercise.name
   category.value = exercise.category
-  nameFocused.value = false
   error.value = ''
-}
-
-function onBlur() {
-  nameFocused.value = false
-  emit('focus-exercise', false)
 }
 
 function placeholder(index: number): { reps: string; kg: string } {
@@ -126,7 +110,7 @@ function submit() {
   const trimmed = name.value.trim().replace(/\s+/g, ' ')
   if (trimmed === '') {
     error.value = 'Informe o exercício.'
-    nameInput.value?.focus()
+    fields.value?.focusName()
     return
   }
   const sets: CardResult['sets'] = []
@@ -144,62 +128,14 @@ function submit() {
   emit('save', { name: trimmed, category: category.value, sets })
 }
 
-onMounted(() => {
-  if (!props.draft.editing) nameInput.value?.focus()
-})
 </script>
 
 <template>
   <section class="card" aria-label="Exercício atual">
-    <div class="card__row">
-      <div class="field field--grow">
-        <label class="field__label" :for="`name-${uid}`">Exercício</label>
-        <input
-          :id="`name-${uid}`"
-          ref="nameInput"
-          v-model="name"
-          class="field__input"
-          type="text"
-          autocomplete="off"
-          enterkeyhint="done"
-          maxlength="80"
-          placeholder="Ex.: Supino reto"
-          role="combobox"
-          aria-autocomplete="list"
-          :aria-expanded="showSuggestions"
-          :aria-controls="`suggestions-${uid}`"
-          @focus="nameFocused = true; emit('focus-exercise', true)"
-          @blur="onBlur"
-        >
-        <ul
-          v-show="showSuggestions"
-          :id="`suggestions-${uid}`"
-          class="suggestions"
-          role="listbox"
-          aria-label="Seus exercícios"
-        >
-          <li v-for="exercise in suggestions" :key="exercise.id" role="presentation">
-            <button
-              type="button"
-              role="option"
-              :aria-selected="false"
-              class="suggestions__item"
-              @mousedown.prevent
-              @click="pick(exercise)"
-            >
-              <span>{{ exercise.name }}</span>
-              <span class="suggestions__category">{{ categoryTitle(exercise.category) }}</span>
-            </button>
-          </li>
-        </ul>
-      </div>
-      <div class="field">
-        <label class="field__label" :for="`category-${uid}`">Categoria</label>
-        <select :id="`category-${uid}`" v-model="category" class="field__input field__select">
-          <option v-for="c in CATEGORIES" :key="c" :value="c">{{ categoryTitle(c) }}</option>
-        </select>
-      </div>
-    </div>
+    <ExerciseFields
+      ref="fields" v-model:name="name" v-model:category="category" :exercises="exercises"
+      @pick="pick"
+    />
 
     <div class="card__row card__row--center">
       <span class="card__label">Séries</span>
@@ -294,87 +230,6 @@ onMounted(() => {
 .card__label {
   font-size: 15px;
   font-weight: 600;
-}
-
-.field {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.field--grow {
-  flex: 1;
-  min-width: 0;
-}
-
-.field__label {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.field__input {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 12px;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  font-size: 16px;
-}
-
-.field__select {
-  min-width: 112px;
-  appearance: none;
-  padding-right: 32px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
-    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position:
-    calc(100% - 18px) 50%,
-    calc(100% - 13px) 50%;
-  background-size: 5px 5px;
-  background-repeat: no-repeat;
-}
-
-.suggestions {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  z-index: 5;
-  margin: 4px 0 0;
-  padding: 4px;
-  list-style: none;
-  border: 1px solid var(--border-input);
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-}
-
-.suggestions__item {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  text-align: left;
-  align-items: center;
-  cursor: pointer;
-}
-
-.suggestions__category {
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .stepper {

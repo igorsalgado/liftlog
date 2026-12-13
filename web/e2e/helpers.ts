@@ -201,7 +201,7 @@ export async function serverWorkouts(page: Page, from: string, to: string): Prom
   return (await response.json()) as ServerWorkout[]
 }
 
-export async function serverExport(page: Page, days: 1 | 3 | 7, today: string): Promise<string> {
+export async function serverExport(page: Page, days: number, today: string): Promise<string> {
   const response = await page.request.get('/api/v1/export', { params: { days, today } })
   expect(response.ok()).toBe(true)
   return response.text()

@@ -22,7 +22,8 @@ def get_export(
     today: Annotated[QueryDate, Query()],
 ) -> Response:
     if days not in export_md.VALID_DAYS:
-        raise ApiError(400, "validation_error", "Dados inválidos: days deve ser 1, 3 ou 7.")
+        periods = ", ".join(str(period) for period in export_md.VALID_DAYS)
+        raise ApiError(400, "validation_error", f"Período inválido. Use {periods} dias.")
     content = export_md.build_export(db, user.id, today, days)
     filename = export_md.export_filename(today, days)
     return Response(

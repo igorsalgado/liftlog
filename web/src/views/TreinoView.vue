@@ -73,12 +73,12 @@ const doneButton = ref<HTMLButtonElement | null>(null)
 const expandedKey = ref<string | null>(null)
 const autofocusKey = ref<string | null>(null)
 const exercises = ref<ExerciseRecord[]>([])
-const catalogFocused = ref(false)
 const card = ref<OpenCard | null>(null)
 const preview = ref<{ name: string; category: Category } | null>(null)
 const lastCategory = ref<Category>(DEFAULT_CATEGORY)
 const pending = ref(0)
 const loading = ref(true)
+const inboxBelow = ref<HTMLElement | null>(null)
 const online = ref(globalThis.navigator?.onLine ?? true)
 const flash = useFlash()
 const initialPull = useInitialPull()
@@ -143,8 +143,8 @@ watch(currentWorkoutId, (id, _, onCleanup) => {
   onCleanup(() => sub.unsubscribe())
 })
 
-watch(catalogFocused, (focused, _, onCleanup) => {
-  if (!focused) return
+watch(() => Boolean(card.value || plannerOpen.value), (usingCatalog, _, onCleanup) => {
+  if (!usingCatalog) return
   const sub = liveQuery(listExercises).subscribe({
     next: (result) => (exercises.value = result),
     error: () => undefined,
@@ -247,7 +247,6 @@ function openPlanner() {
 }
 
 function closePlanner() {
-  catalogFocused.value = false
   plannerOpen.value = false
   if (entries.value.length === 0) {
     openNew()
@@ -401,7 +400,6 @@ function openEdit(item: DayExercise) {
 }
 
 function closeCard() {
-  catalogFocused.value = false
   card.value = null
   preview.value = null
 }
@@ -638,7 +636,10 @@ async function finishWorkout() {
     <header class="treino__header">
       <div class="treino__heading">
         <p class="treino__date">{{ todayLabel(today) }}</p>
-        <h1 class="treino__title">{{ title }}</h1>
+        <h1 class="treino__title">{{ todayPlan?.payload.name ?? title }}</h1>
+        <p v-if="todayPlan" class="treino__source">
+          Sugerido pela IA<span v-if="!finished && !completing"> · {{ matching.length ? 'Em andamento' : 'Planejado' }}</span>
+        </p>
       </div>
       <SyncChip :pending="pending" :online="online" :initial-pull="initialPull" />
     </header>
@@ -653,6 +654,9 @@ async function finishWorkout() {
         :user-id="userId"
         :today="today"
         :online="online"
+        :active="entries.length > 0"
+        :inbox-below="inboxBelow"
+        :finished="finished"
         :drafts="drafts"
         :upcoming="upcoming"
         :today-plan="todayPlan"
@@ -668,7 +672,6 @@ async function finishWorkout() {
         :exercises="exercises"
         :taken="taken"
         :submit="addPlanned"
-        @focus-exercise="catalogFocused = $event"
         @done="closePlanner"
       />
       <RepeatWorkout
@@ -704,7 +707,6 @@ async function finishWorkout() {
               :draft="card.draft"
               :exercises="exercises"
               :today="today"
-              @focus-exercise="catalogFocused = $event"
               @change="preview = $event"
               @save="onSave"
               @remove="onRemove"
@@ -738,7 +740,6 @@ async function finishWorkout() {
         :draft="card.draft"
         :exercises="exercises"
         :today="today"
-        @focus-exercise="catalogFocused = $event"
         @change="preview = $event"
         @save="onSave"
       />
@@ -779,6 +780,7 @@ async function finishWorkout() {
           </p>
         </template>
       </div>
+      <div ref="inboxBelow" class="treino__inbox" />
       <VanDialog
         v-if="todayPlan"
         v-model:show="confirmingCompletion"
@@ -823,11 +825,19 @@ async function finishWorkout() {
   font-size: 13px;
 }
 
+.treino__source {
+  margin: 5px 0 0;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .treino__title {
   margin: 0;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .treino__listbar {
@@ -923,6 +933,8 @@ async function finishWorkout() {
   font-weight: 600;
   cursor: pointer;
 }
+
+.treino__inbox:empty { display: none; }
 
 .treino__completion {
   display: grid;

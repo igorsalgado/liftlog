@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import type { ExportDays } from '@/export/markdown'
+import { VALID_DAYS, type ExportDays } from '@/export/markdown'
 
 const model = defineModel<ExportDays>({ required: true })
 
-const options: { value: ExportDays; label: string }[] = [
-  { value: 1, label: 'Hoje' },
-  { value: 3, label: '3 dias' },
-  { value: 7, label: '7 dias' },
-]
+const options = VALID_DAYS.map((value) => ({ value, label: value === 1 ? 'Hoje' : `${value} dias` }))
 </script>
 
 <template>
@@ -30,7 +26,7 @@ const options: { value: ExportDays; label: string }[] = [
 <style scoped>
 .period {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-md);
@@ -39,13 +35,14 @@ const options: { value: ExportDays; label: string }[] = [
 }
 
 .period__option {
-  min-height: 40px;
+  min-height: 44px;
+  padding: 4px 1px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }

@@ -12,7 +12,7 @@ PWA mobile-first para registrar treinos de academia em poucos toques, consultar 
 - **Novo RP:** ao bater o recorde de carga de um exercício, o app avisa e mostra quanto a categoria evoluiu nos últimos 90 dias.
 - **Histórico:** treinos por período (7 dias, 30 dias, tudo), com edição e remoção de séries e opção de desfazer.
 - **RP e Desempenho:** recordes pessoais por exercício e um ranking pela progressão de força estimada em Bíceps, Tríceps, Ombro, Costas, Quadríceps, Posterior de coxa, Glúteos, Panturrilhas e Peito.
-- **Exportar:** gera o treino em Markdown (hoje, 3 ou 7 dias) para compartilhar, copiar ou baixar.
+- **Exportar:** gera o treino em Markdown (hoje, 3, 7, 30 ou 90 dias) para compartilhar, copiar ou baixar.
 - **MCP:** disponibiliza a consulta de treinos sincronizados para agentes e rotinas agendadas, com acesso somente de leitura.
 - **Offline:** tudo fica no celular (IndexedDB) e sincroniza quando a conexão volta.
 - **Instalável:** PWA com ícone na tela inicial.
@@ -101,7 +101,7 @@ Conexões existentes mantêm acesso ao histórico com `workouts:read`. Para habi
 
 O retorno traz `draft_id`, `status`, `source` e `created_at`. Reutilize a mesma chave ao repetir a mesma proposta. Use outra chave para conteúdo diferente. Cada proposta comporta de um a 20 exercícios distintos. Data, nota, metas e carga são opcionais. A carga em kg aceita zero a 999,99 e até duas casas decimais. As metas aceitam de uma a dez séries e de uma a 999 repetições.
 
-Na aba **Treino**, abra **Revisar treino** para ajustar nome, ordem, metas e data. A aprovação exige conexão e reserva uma proposta automática por data. O LiftLog preserva os exercícios manuais e mostra as metas junto aos exercícios correspondentes. As séries registradas alimentam o histórico, os recordes, o Markdown e a próxima consulta do agente. Revogar o conector mantém as propostas já recebidas na conta.
+Na aba **Treino**, abra **Revisar treino** ou escolha a proposta em **Sugestões e agendados**. Confira o plano e use **Ajustar treino** para editar nome, ordem ou metas. A data pode ser alterada na revisão. A aprovação exige conexão e reserva uma proposta automática por data. O LiftLog preserva os exercícios manuais e mostra as metas junto aos exercícios correspondentes. As séries registradas alimentam o histórico, os recordes, o Markdown e a próxima consulta do agente. Revogar o conector mantém as propostas já recebidas na conta.
 
 Em treinos manuais e sugeridos, **Concluir treino** aparece abaixo de **+ Exercício** e **Planejar mais**. O botão exige uma série registrada. Para um treino sugerido, essa série precisa ser de um exercício do plano. Após salvar no aparelho, o fechamento offline sincroniza depois das séries. Um treino já concluído continua editável para correções.
 

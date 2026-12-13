@@ -10,7 +10,7 @@ import { formatWeight, toCents } from '@/domain/weight'
 import { workoutTitle } from '@/domain/workoutTitle'
 import type { ExerciseView, WorkoutView } from '@/domain/workouts'
 
-export const VALID_DAYS = [1, 3, 7] as const
+export const VALID_DAYS = [1, 3, 7, 30, 90] as const
 export type ExportDays = (typeof VALID_DAYS)[number]
 
 const TABLE_HEADER = [
@@ -25,7 +25,7 @@ export function periodStart(today: string, days: ExportDays): string {
 }
 
 /**
- * `treino-{today}.md`; for 3 or 7 days `treinos-{start}_{DD}.md` (full date when the
+ * `treino-{today}.md`; for multiple days `treinos-{start}_{DD}.md` (full date when the
  * period crosses the month).
  */
 export function exportFilename(today: string, days: ExportDays): string {

@@ -163,6 +163,17 @@ def test_route_headers(ana: Me) -> None:
     )
 
 
+@pytest.mark.parametrize(("days", "start"), [(30, "2026-11-08"), (90, "2026-09-09")])
+def test_long_export_period_uses_full_dates(ana: Me, days: int, start: str) -> None:
+    ana.load(MULTI)
+    response = ana.get(days=days, today="2026-12-07")
+    assert response.status_code == 200
+    assert f"{start} a 2026-12-07" in response.text
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="treinos-{start}_2026-12-07.md"'
+    )
+
+
 def test_route_for_a_new_user_is_the_empty_day(ana: Me) -> None:
     response = ana.get(days=1, today="2026-12-08")
     assert response.content == expected_bytes("export_multi_empty_day.md")

@@ -4,7 +4,9 @@ import 'vant/es/button/style'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ApiError, requestJson } from '@/api/client'
+import { listWorkoutPlans } from '@/api/workoutPlans'
 import PageHeader from '@/components/PageHeader.vue'
+import ConnectionStatus from '@/components/integrations/ConnectionStatus.vue'
 import { useAuthStore } from '@/stores/auth'
 
 interface Connection {
@@ -23,6 +25,7 @@ const loading = ref(true)
 const busy = ref(false)
 const allowDrafts = ref(false)
 const message = ref('')
+const lastReceived = ref<string | null>()
 
 function describeError(error: unknown): string {
   if (error instanceof ApiError) {
@@ -37,6 +40,7 @@ watch([pedido, () => auth.user?.id], async ([request, expectedUser], _, onCleanu
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   connection.value = undefined
+  lastReceived.value = undefined
   allowDrafts.value = false
   message.value = ''
   loading.value = true
@@ -49,6 +53,21 @@ watch([pedido, () => auth.user?.id], async ([request, expectedUser], _, onCleanu
     if (!controller.signal.aborted) message.value = describeError(error)
   } finally {
     if (!controller.signal.aborted) loading.value = false
+  }
+}, { immediate: true })
+
+watch([pedido, () => auth.user?.id], async ([request, userId], _, onCleanup) => {
+  if (request || !userId) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  try {
+    const plans = await listWorkoutPlans(userId, controller.signal)
+    if (!controller.signal.aborted) {
+      lastReceived.value = plans.reduce<string | null>((latest, plan) =>
+        latest === null || plan.created_at > latest ? plan.created_at : latest, null)
+    }
+  } catch {
+    // The connection status remains available while loading suggestions fails.
   }
 }, { immediate: true })
 
@@ -100,19 +119,10 @@ async function revoke() {
         <van-button type="primary" block :loading="busy" @click="decide(true)">Autorizar acesso</van-button>
         <van-button plain block :disabled="busy" @click="decide(false)">Recusar</van-button>
       </section>
-      <section v-else-if="connection" class="card connection__card" aria-label="Estado do conector">
-        <p role="status">{{ connection.connected ? 'Conector autorizado.' : 'Nenhum conector autorizado.' }}</p>
-        <dl v-if="connection.connected" class="connection__scopes">
-          <div><dt>Consultar histórico</dt><dd>{{ connection.scopes.includes('workouts:read') ? 'Permitido' : 'Acesso não concedido' }}</dd></div>
-          <div><dt>Enviar rascunhos de treino</dt><dd>{{ connection.scopes.includes('workout_drafts:write') ? 'Permitido' : 'Acesso não concedido' }}</dd></div>
-        </dl>
-        <p v-if="connection.connected && !connection.scopes.includes('workout_drafts:write')">
-          Para receber sugestões, reconecte o LiftLog pelo seu cliente e autorize o envio de rascunhos.
-        </p>
-        <van-button v-if="connection.connected" plain block :loading="busy" @click="revoke">
-          Revogar acesso
-        </van-button>
-      </section>
+      <ConnectionStatus
+        v-else-if="connection" :connected="connection.connected" :scopes="connection.scopes"
+        :busy="busy" :last-received="lastReceived" @revoke="revoke"
+      />
     </div>
   </main>
 </template>
@@ -137,23 +147,5 @@ async function revoke() {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-}
-
-.connection__scopes {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-}
-
-.connection__scopes > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.connection__scopes dd {
-  margin: 0;
-  text-align: right;
-  color: var(--muted);
 }
 </style>
