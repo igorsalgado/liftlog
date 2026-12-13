@@ -46,7 +46,7 @@ async function mountCard(): Promise<VueWrapper> {
   return wrapper
 }
 
-const pencil = (w: VueWrapper, name: string) => w.get(`button[aria-label="Editar séries de ${name}"]`)
+const pencil = (w: VueWrapper, name: string) => w.get(`button[aria-label="Editar exercício ${name}"]`)
 const text = (w: VueWrapper, label: string) => w.findAll('button').find((b) => b.text() === label)!
 const flashMessage = () => useFlash().current.value?.message
 const activeSets = async () =>

@@ -3,12 +3,19 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } f
 import { records } from '@/db/repositories'
 import type { DayExercise } from '@/db/types'
 import type { SetEdit } from '@/db/editSets'
+import { normalize } from '@/domain/normalize'
 import { personalRecords } from '@/domain/records'
 import { parseReps, parseWeight, weightText } from '@/components/treino/format'
 
+export interface HistoryExerciseChanges {
+  edits: SetEdit[]
+  removeIds: string[]
+  renameTo?: string
+}
+
 const props = defineProps<{ item: DayExercise; saving?: boolean; saveError?: string }>()
 const emit = defineEmits<{
-  save: [payload: { edits: SetEdit[]; removeIds: string[] }]
+  save: [payload: HistoryExerciseChanges]
   cancel: []
   'delete-exercise': []
   'dirty-change': [dirty: boolean]
@@ -40,6 +47,12 @@ const rows = ref<Row[]>(
   })),
 )
 
+const name = ref(props.item.exercise.name)
+const nameField = useTemplateRef<HTMLInputElement>('nameField')
+const nameError = ref('')
+const cleanName = computed(() => name.value.trim().replace(/\s+/g, ' '))
+const renamed = computed(() => name.value !== props.item.exercise.name
+  && cleanName.value !== props.item.exercise.name)
 const recordId = ref<string | null>(null)
 let editorOpen = true
 
@@ -69,10 +82,11 @@ onBeforeUnmount(() => { editorOpen = false })
 
 const isChanged = (r: Row): boolean =>
   r.removed || r.reps.trim() !== String(r.origReps) || r.weight.trim() !== weightText(r.origWeight)
-const dirty = computed(() => rows.value.some(isChanged))
+const dirty = computed(() => renamed.value || rows.value.some(isChanged))
 const fieldset = useTemplateRef<HTMLFieldSetElement>('fieldset')
 
 function onInput(): void {
+  nameError.value = ''
   emit('dirty-change', dirty.value)
 }
 
@@ -92,6 +106,15 @@ function undoRemove(row: Row): void {
 }
 
 async function save(): Promise<void> {
+  const renameTo = renamed.value && rows.value.some((row) => !row.removed) ? cleanName.value : undefined
+  if (renameTo !== undefined) {
+    const normalized = normalize(renameTo)
+    if (!normalized || renameTo.length > 80 || normalized.length > 80) {
+      nameError.value = 'Informe um nome válido de até 80 caracteres.'
+      nameField.value?.focus()
+      return
+    }
+  }
   const edits: SetEdit[] = []
   let valid = true
   for (const row of rows.value) {
@@ -117,6 +140,7 @@ async function save(): Promise<void> {
   emit('save', {
     edits,
     removeIds: rows.value.filter((r) => r.removed).map((r) => r.id),
+    ...(renameTo !== undefined ? { renameTo } : {}),
   })
 }
 </script>
@@ -124,6 +148,17 @@ async function save(): Promise<void> {
 <template>
   <fieldset ref="fieldset" class="editor" :disabled="saving">
     <legend class="editor__legend">{{ item.exercise.name }}</legend>
+    <label class="editor__name">
+      Nome do exercício
+      <input
+        ref="nameField" v-model="name" class="editor__input editor__input--name" maxlength="80"
+        autocomplete="off" :aria-invalid="nameError !== ''" @focus="onFocus" @input="onInput"
+      >
+    </label>
+    <p v-if="nameError" class="editor__error" role="alert">{{ nameError }}</p>
+    <p v-else-if="renamed && normalize(cleanName) === item.exercise.nameNorm" class="editor__name-hint">
+      A grafia do nome cadastrado muda em todos os treinos que usam este exercício.
+    </p>
     <div v-for="row in rows" :key="row.id" class="editor__row">
       <template v-if="!row.removed">
         <div class="editor__line">
@@ -205,10 +240,11 @@ async function save(): Promise<void> {
 }
 
 .editor__legend {
-  padding: 0;
-  margin-bottom: 8px;
-  font-size: 15px;
-  font-weight: 600;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .editor__line {
@@ -243,6 +279,27 @@ async function save(): Promise<void> {
   color: var(--text);
   font: inherit;
   text-align: center;
+}
+
+.editor__name {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.editor__input--name {
+  box-sizing: border-box;
+  width: 100%;
+  color: var(--text);
+  font-size: 16px;
+  text-align: left;
+}
+
+.editor__name-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .editor__input[aria-invalid='true'] {

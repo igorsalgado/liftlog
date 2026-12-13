@@ -4,14 +4,16 @@ import { showConfirmDialog } from 'vant'
 import 'vant/es/dialog/style'
 import { useFlash } from '@/composables/useFlash'
 import {
+  HistoryExerciseNameError,
   removeExerciseSets,
   restoreSets,
   SetsChangedError,
   updateExerciseSets,
-  type SetEdit,
+  type EditResult,
 } from '@/db/editSets'
-import type { DayExercise, DayView, SetRecord } from '@/db/types'
-import SetsEditor from './SetsEditor.vue'
+import type { DayExercise, DayView } from '@/db/types'
+import { currentUserId } from '@/db/treinoQueries'
+import SetsEditor, { type HistoryExerciseChanges } from './SetsEditor.vue'
 import { dayTitle, daySubtitle, setsLine } from './format'
 
 const props = defineProps<{ day: DayView }>()
@@ -75,20 +77,20 @@ async function openEditor(order: number): Promise<void> {
 const emptiesDay = (): boolean => props.day.exercises.length === 1
 
 async function persist(
-  run: () => Promise<{ snapshot: SetRecord[]; emptied: boolean }>,
+  run: () => Promise<EditResult>,
   message: string,
 ): Promise<void> {
   saving.value = true
   saveError.value = ''
   try {
-    const { snapshot } = await run()
+    const { snapshot, titleUndo } = await run()
     await closeEditor()
     emit('changed')
     flash.success(message, {
       action: {
         label: 'Desfazer',
         run: async () => {
-          await restoreSets(snapshot)
+          await restoreSets(snapshot, undefined, titleUndo)
           emit('changed')
         },
       },
@@ -96,7 +98,7 @@ async function persist(
   } catch (error) {
     saveError.value = error instanceof SetsChangedError
       ? 'As séries mudaram durante a edição. Feche o editor e abra novamente para revisar os dados.'
-      : 'Não foi possível salvar. Tente de novo.'
+      : error instanceof HistoryExerciseNameError ? error.message : 'Não foi possível salvar. Tente de novo.'
   } finally {
     saving.value = false
   }
@@ -117,23 +119,27 @@ function removedMessage(item: DayExercise): string {
 
 async function onSave(
   item: DayExercise,
-  payload: { edits: SetEdit[]; removeIds: string[] },
+  payload: HistoryExerciseChanges,
 ): Promise<void> {
   const removesAll = payload.removeIds.length >= item.sets.length
   if (removesAll && !(await confirmRemoveAll(item))) return
   const message = removesAll
     ? removedMessage(item)
-    : payload.removeIds.length > 0
-      ? 'Série removida.'
-      : `Séries de ${item.exercise.name} atualizadas.`
+    : payload.renameTo !== undefined
+      ? 'Nome do exercício atualizado.'
+      : payload.removeIds.length > 0
+        ? 'Série removida.'
+        : `Séries de ${item.exercise.name} atualizadas.`
   await persist(
-    () =>
+    async () =>
       updateExerciseSets({
         workoutId: props.day.workout.id,
         exerciseOrder: item.exerciseOrder,
         edits: payload.edits,
         removeIds: payload.removeIds,
         expected: item.sets,
+        rename: payload.renameTo === undefined
+          ? undefined : { owner: await currentUserId(), name: payload.renameTo },
       }),
     message,
   )
@@ -199,7 +205,7 @@ function setPencil(order: number, el: unknown): void {
               :ref="(el) => setPencil(item.exerciseOrder, el)"
               type="button"
               class="day__edit"
-              :aria-label="`Editar séries de ${item.exercise.name}`"
+              :aria-label="`Editar exercício ${item.exercise.name}`"
               @click="openEditor(item.exerciseOrder)"
             >
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
