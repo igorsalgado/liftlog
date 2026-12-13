@@ -1,3 +1,4 @@
+import type { PlanTarget } from '@/api/workoutPlans'
 import { weekday } from '@/domain/dates'
 import { formatWeight } from '@/domain/weight'
 
@@ -39,4 +40,16 @@ export function parseWeight(text: string): number | null {
 /** Kg as shown in a field: `2,5`. */
 export function weightText(weightKg: number): string {
   return formatWeight(weightKg)
+}
+
+/** Local calendar dates are display strings and carry no time zone. */
+export function shortDate(date: string): string {
+  return date.split('-').reverse().join('/')
+}
+
+export function planTargetText(target: PlanTarget, includeSets = true): string {
+  const reps = target.reps_min === target.reps_max ? target.reps_min : `${target.reps_min}–${target.reps_max}`
+  const weight = target.weight_kg == null ? '' : ` · ${weightText(target.weight_kg)} kg`
+  const sets = includeSets ? `${target.sets} × ` : ''
+  return `${sets}${reps} reps${weight}`
 }

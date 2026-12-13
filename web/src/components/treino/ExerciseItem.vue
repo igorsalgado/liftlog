@@ -6,7 +6,7 @@ import { MAX_SETS_PER_EXERCISE } from '@/db/plan'
 import { lastFirstSet } from '@/db/treinoQueries'
 import { categoryTitle } from '@/domain/categories'
 import { exerciseId } from '@/domain/ids'
-import { parseReps, parseWeight, setsLine, weightText } from './format'
+import { parseReps, parseWeight, planTargetText, setsLine, weightText } from './format'
 import type { DayEntry } from './planEntries'
 
 const props = defineProps<{
@@ -54,13 +54,9 @@ const summary = computed(() => {
   if (props.organizing && sets.value.length > 0) return 'Já tem séries'
   return sets.value.length > 0 ? setsLine(sets.value) : 'Sem séries ainda'
 })
-const targetText = computed(() => {
-  const target = props.target
-  if (!target) return ''
-  const reps = target.reps_min === target.reps_max ? target.reps_min : `${target.reps_min}–${target.reps_max}`
-  const weight = target.weight_kg == null ? '' : ` · ${weightText(target.weight_kg)} kg`
-  return `${target.sets} ${target.sets === 1 ? 'série' : 'séries'} de ${reps} reps${weight}`
-})
+const targetMet = computed(() => props.target
+  ? sets.value.length >= props.target.sets : props.entry.kind === 'done')
+const targetText = computed(() => props.target ? planTargetText(props.target, false) : '')
 const open = computed(() => props.expanded && !props.disabled && !props.organizing)
 const canReorder = computed(() => props.organizing && props.entry.kind === 'planned')
 
@@ -112,6 +108,14 @@ function onFocus(event: FocusEvent) {
   scrollIntoView()
 }
 
+function useSuggestedWeight() {
+  const weight = props.target?.weight_kg
+  if (weight == null) return
+  kg.value = weightText(weight)
+  dirty.value = true
+  hint.value = 'Carga da meta'
+}
+
 async function submit() {
   if (busy.value) return
   const parsedReps = parseReps(reps.value)
@@ -157,17 +161,19 @@ async function submit() {
       >
         <svg
           class="item__mark"
-          :class="{ 'item__mark--done': entry.kind === 'done' }"
+          :class="{ 'item__mark--done': targetMet }"
           viewBox="0 0 24 24"
           aria-hidden="true"
         >
           <circle cx="12" cy="12" r="11" />
-          <path v-if="entry.kind === 'done'" d="M7 12.5l3.2 3.2L17 9" />
+          <path v-if="targetMet" d="M7 12.5l3.2 3.2L17 9" />
         </svg>
         <span class="item__body">
           <span class="item__category">{{ categoryTitle(entry.category) }}</span>
           <span class="item__name">{{ entry.name }}</span>
-          <span v-if="targetText" class="item__target">Meta da IA · {{ targetText }}</span>
+          <span v-if="target" class="item__target">
+            {{ sets.length }} de {{ target.sets }} séries · Meta {{ targetText }}
+          </span>
           <span class="item__sets">{{ summary }}</span>
         </span>
         <svg v-if="!organizing" class="item__chevron" viewBox="0 0 24 24" aria-hidden="true">
@@ -261,7 +267,12 @@ async function submit() {
             <span class="next__suffix" aria-hidden="true">kg</span>
           </label>
         </div>
-        <p v-if="hint" class="next__hint">{{ hint }}</p>
+        <div v-if="hint || target?.weight_kg != null" class="next__assistance">
+          <p v-if="hint" class="next__hint">{{ hint }}</p>
+          <button v-if="target?.weight_kg != null" type="button" class="next__suggestion" @click="useSuggestedWeight">
+            Usar carga sugerida
+          </button>
+        </div>
         <button type="submit" class="next__register" :disabled="busy">
           Registrar série {{ nextNumber }}
         </button>
@@ -528,5 +539,23 @@ async function submit() {
 .item__target {
   font-size: 13px;
   color: var(--accent);
+}
+
+.next__assistance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.next__suggestion {
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
 }
 </style>

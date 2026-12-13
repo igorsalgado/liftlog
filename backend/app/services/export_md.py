@@ -15,7 +15,7 @@ from app.services.records import SetFact, max_weights_before
 from app.services.workout_title import workout_title
 from app.services.workouts import ExerciseView, SetView, WorkoutView, list_workouts
 
-VALID_DAYS: tuple[int, ...] = (1, 3, 7)
+VALID_DAYS: tuple[int, ...] = (1, 3, 7, 30, 90)
 
 WEEKDAYS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")  # date.weekday(): 0 = Monday
 TABLE_HEADER = (
@@ -31,7 +31,7 @@ def period_start(today: dt.date, days: int) -> dt.date:
 
 
 def export_filename(today: dt.date, days: int) -> str:
-    """`treino-{today}.md`; for 3 or 7 days `treinos-{start}_{DD}.md` (full date when the
+    """`treino-{today}.md`; for multiple days `treinos-{start}_{DD}.md` (full date when the
     period crosses the month)."""
     if days == 1:
         return f"treino-{today.isoformat()}.md"

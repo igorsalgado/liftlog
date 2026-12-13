@@ -71,7 +71,7 @@ Rode `make lint test` antes de considerar qualquer tarefa pronta.
 - **Python:** ruff (lint + format), type hints em tudo, funções de serviço puras quando possível (`services/` não conhece FastAPI). Routers finos.
 - **SQLAlchemy:** `Mapped[...]`/`mapped_column`, sessões por request (`Depends(get_session)`), sem lazy loading implícito em rotas (use `selectinload`).
 - **Alembic:** toda mudança de modelo gera migration. `render_as_batch=True`. Nunca edite migration já aplicada em produção.
-- **Vue:** componentes em PascalCase, composables `useX`, lógica de domínio em `web/src/domain/` (TS puro, testável sem DOM).
+- **Vue:** componentes em PascalCase, composables `useX`, lógica de domínio em `web/src/domain/` (TS puro, testável sem DOM). Componha as telas com componentes de responsabilidade clara. Reaproveite os componentes de interface quando dois fluxos usam os mesmos campos ou ações.
 - **Datas:** o cliente envia a data local `YYYY-MM-DD` do treino. Timestamps em UTC ISO 8601 com milissegundos.
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`, `docs:`).
 - **Branches:** `feat/<tarefa-do-backlog>`; um PR por tarefa do backlog, citando o ID (ex.: `B-07`).

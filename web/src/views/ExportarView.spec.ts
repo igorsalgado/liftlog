@@ -86,6 +86,17 @@ describe('ExportarView', () => {
     expect(wrapper.find('[data-testid="export-filename"]').text()).toBe(filename)
   })
 
+  it.each([
+    ['30 dias', '2026-11-08', 'treinos-2026-11-08_2026-12-07.md'],
+    ['90 dias', '2026-09-09', 'treinos-2026-09-09_2026-12-07.md'],
+  ])('mostra a janela e o nome do arquivo para %s', async (label, start, filename) => {
+    await seed('workouts_multi.json')
+    const wrapper = await mountView()
+    await wrapper.findAll('[role="radio"]').find((button) => button.text() === label)!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="export-preview"]').text()).toContain(start))
+    expect(wrapper.get('[data-testid="export-filename"]').text()).toBe(filename)
+  })
+
   it('Compartilhar envia o arquivo .md e, se não der, o texto', async () => {
     await seed('workouts_multi.json')
     const wrapper = await mountView()
