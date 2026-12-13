@@ -48,7 +48,7 @@ test('edits and removes sets in the history offline, with Desfazer, and syncs', 
   await expect(supinoSets).toHaveText('12×20 · 10×20 · 10×22,5')
 
   // Editor: the current record is marked before saving.
-  await page.getByRole('button', { name: 'Editar séries de Supino reto' }).click()
+  await page.getByRole('button', { name: 'Editar exercício Supino reto' }).click()
   const editor = page.getByRole('group', { name: 'Supino reto' })
   await expect(editor).toContainText('RP atual')
   await expect(editor.getByRole('button', { name: 'Salvar' })).toBeDisabled()
@@ -72,7 +72,7 @@ test('edits and removes sets in the history offline, with Desfazer, and syncs', 
   await expect(supinoSets).toHaveText('12×20 · 10×20 · 10×22,5')
 
   // Remove a set from the middle: the next ones are renumbered; Desfazer brings it back.
-  await page.getByRole('button', { name: 'Editar séries de Supino reto' }).click()
+  await page.getByRole('button', { name: 'Editar exercício Supino reto' }).click()
   await editor.getByRole('button', { name: 'Remover série 2' }).click()
   await editor.getByRole('button', { name: 'Salvar' }).click()
   await expect(flash(page)).toContainText('Série removida.')
@@ -81,13 +81,13 @@ test('edits and removes sets in the history offline, with Desfazer, and syncs', 
   await expect(supinoSets).toHaveText('12×20 · 10×20 · 10×22,5')
 
   // Do it for real this time (no undo).
-  await page.getByRole('button', { name: 'Editar séries de Supino reto' }).click()
+  await page.getByRole('button', { name: 'Editar exercício Supino reto' }).click()
   await editor.getByRole('button', { name: 'Remover série 2' }).click()
   await editor.getByRole('button', { name: 'Salvar' }).click()
   await expect(supinoSets).toHaveText('12×20 · 10×22,5')
 
   // Deleting a whole exercise asks for confirmation; cancelling keeps it.
-  await page.getByRole('button', { name: 'Editar séries de Remada curvada' }).click()
+  await page.getByRole('button', { name: 'Editar exercício Remada curvada' }).click()
   await page.getByRole('button', { name: 'Apagar exercício deste dia' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText(`Apagar Remada curvada de ${short}?`)
@@ -124,4 +124,43 @@ test('edits and removes sets in the history offline, with Desfazer, and syncs', 
   await expect(other.locator('.day__sets')).toHaveText('12×20 · 10×22,5')
   await expect(other.locator('.day__name', { hasText: 'Remada curvada' })).toHaveCount(0)
   await second.close()
+})
+
+test('renames an exercise in history offline, keeps its sets and syncs the selected workout', async ({
+  page, context,
+}) => {
+  await login(page, uniqueEmail('history-name'))
+  await seedWorkouts(page, [2, 4].map((daysAgo) => ({
+    daysAgo,
+    exercises: [{ name: 'Supino reto', category: 'peito', sets: [[12, 20], [10, 22.5]] }],
+  })))
+  const editedDay = await dateDaysAgo(page, 2)
+  const otherDay = await dateDaysAgo(page, 4)
+  await waitForSync(page)
+  await goOffline(context, page)
+  await openTab(page, 'Histórico')
+
+  const edited = page.locator('.day').first()
+  await edited.getByRole('button', { name: /Treino de peito/ }).click()
+  const edit = async () => {
+    await edited.getByRole('button', { name: 'Editar exercício Supino reto' }).click()
+    await edited.getByLabel('Nome do exercício').fill('Supino com halteres')
+    await edited.getByRole('button', { name: 'Salvar' }).click()
+  }
+  await edit()
+  await expect(edited.locator('.day__name')).toHaveText('Supino com halteres')
+  await expect(edited.locator('.day__sets')).toHaveText('12×20 · 10×22,5')
+  await undoButton(page).click()
+  await expect(edited.locator('.day__name')).toHaveText('Supino reto')
+  await edit()
+  await expect(edited.locator('.day__name')).toHaveText('Supino com halteres')
+
+  await openTab(page, 'Treino')
+  await goOnline(context)
+  await waitForSync(page)
+  const [changed] = await serverWorkouts(page, editedDay, editedDay)
+  const [unchanged] = await serverWorkouts(page, otherDay, otherDay)
+  expect(changed.exercises[0].name).toBe('Supino com halteres')
+  expect(changed.exercises[0].sets).toEqual(unchanged.exercises[0].sets)
+  expect(unchanged.exercises[0].name).toBe('Supino reto')
 })

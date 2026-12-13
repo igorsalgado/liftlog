@@ -116,7 +116,7 @@ test('Desempenho follows a new set and an edit in the history', async ({ page, c
   // Edit today's set in the history: 63 kg lowers it again.
   await openTab(page, 'Histórico')
   await page.locator('.day__head').first().click()
-  await page.getByRole('button', { name: 'Editar séries de Supino reto' }).click()
+  await page.getByRole('button', { name: 'Editar exercício Supino reto' }).click()
   await page.getByLabel('Carga da série 1 em kg').fill('63')
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(flash(page)).toContainText('Séries de Supino reto atualizadas.')
@@ -128,7 +128,7 @@ test('Desempenho follows a new set and an edit in the history', async ({ page, c
   // Removing today's only exercise empties the day; the ranking returns to the seeded sessions.
   await openTab(page, 'Histórico')
   await page.locator('.day__head').first().click()
-  await page.getByRole('button', { name: 'Editar séries de Supino reto' }).click()
+  await page.getByRole('button', { name: 'Editar exercício Supino reto' }).click()
   await page.getByRole('button', { name: 'Apagar exercício deste dia' }).click()
   await expect(page.getByRole('dialog')).toContainText('deixará de aparecer no Histórico')
   await page.getByRole('dialog').getByRole('button', { name: 'Apagar' }).click()

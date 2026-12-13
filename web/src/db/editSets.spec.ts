@@ -2,7 +2,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { exerciseId, workoutId } from '@/domain/ids'
-import { bump, removeExerciseSets, restoreSets, updateExerciseSets } from './editSets'
+import { bump, HistoryExerciseNameError, removeExerciseSets, restoreSets, updateExerciseSets } from './editSets'
 import { db } from './dexie'
 import { registerSet } from './plan'
 import { history, listDay, saveExercise } from './repositories'
@@ -100,6 +100,51 @@ describe('updateExerciseSets (A4.1)', () => {
     expect((await get('s1')).updatedAt).toBe(SEED_AT)
     expect(await get('s2')).toMatchObject({ weightKg: 25, updatedAt: NOW, deletedAt: null })
     expect((await get('s3')).updatedAt).toBe(SEED_AT)
+  })
+
+  it('renames one workout slot without changing its set IDs or the original catalog entry', async () => {
+    const result = await updateExerciseSets({
+      workoutId: WID,
+      exerciseOrder: 0,
+      edits: [],
+      removeIds: [],
+      rename: { owner: USER, name: 'Supino com halteres' },
+      now: NOW,
+    })
+    const id = exerciseId(USER, 'Supino com halteres')
+    expect(await outboxIds()).toEqual([`exercises:${id}`, 'sets:s1', 'sets:s2', 'sets:s3'])
+    expect((await listDay(WID))?.exercises[0].exercise).toMatchObject({
+      id, name: 'Supino com halteres', category: 'peito',
+    })
+    expect((await active()).map((row) => [row.id, row.exerciseId, row.weightKg])).toEqual([
+      ['s1', id, 20], ['s2', id, 20], ['s3', id, 22.5],
+    ])
+    expect((await db.exercises.get(SUPINO.id))?.name).toBe('Supino reto')
+    await restoreSets(result.snapshot, NOW, result.titleUndo)
+    expect((await listDay(WID))?.exercises[0].exercise.name).toBe('Supino reto')
+  })
+
+  it('corrects capitalization without reassigning sets and restores the previous spelling on undo', async () => {
+    const result = await updateExerciseSets({
+      workoutId: WID, exerciseOrder: 0, edits: [], removeIds: [], now: NOW,
+      rename: { owner: USER, name: 'Supino Reto' },
+    })
+    expect(result.snapshot).toEqual([])
+    expect(await outboxIds()).toEqual([`exercises:${SUPINO.id}`])
+    expect((await db.exercises.get(SUPINO.id))?.name).toBe('Supino Reto')
+    await restoreSets(result.snapshot, NOW, result.titleUndo)
+    expect((await db.exercises.get(SUPINO.id))?.name).toBe('Supino reto')
+  })
+
+  it('blocks a name already used in another slot on the same day', async () => {
+    await seedSlot(CRUCIFIXO, 1, [[10, 20]], 'c')
+    await db.outbox.clear()
+    await expect(updateExerciseSets({
+      workoutId: WID, exerciseOrder: 0, edits: [], removeIds: [],
+      rename: { owner: USER, name: 'Crucifixo' },
+    })).rejects.toBeInstanceOf(HistoryExerciseNameError)
+    expect(await outboxIds()).toEqual([])
+    expect((await listDay(WID))?.exercises.map(({ exercise }) => exercise.name)).toEqual(['Supino reto', 'Crucifixo'])
   })
 
   it('does nothing when nothing changed', async () => {

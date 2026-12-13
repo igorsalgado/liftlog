@@ -1,12 +1,14 @@
-// Retroactive edition of sets (docs/features/editar-historico.md, ADR-16). Every write is
-// a row of `sets` plus an outbox entry; the `workouts` row is never touched, so a day with
+// Retroactive edition of workouts (docs/features/editar-historico.md, ADR-16). Writes are
+// queued in the outbox. The `workouts` row is never touched, so a day with
 // no active sets simply disappears from the history while a later set on the same day stays
 // visible. `updatedAt` is strictly increasing (`bump`) because the server only applies a
 // strictly greater `updated_at`, which also matters for "Desfazer" in the same millisecond.
+import { exerciseId } from '@/domain/ids'
+import { normalize } from '@/domain/normalize'
 import { toCents } from '@/domain/weight'
 import { db } from './dexie'
 import { PlanError } from './plan'
-import type { OutboxEntry, SetRecord, Timestamp } from './types'
+import type { ExerciseRecord, OutboxEntry, SetRecord, Timestamp } from './types'
 
 export interface SetEdit {
   id: string
@@ -20,6 +22,7 @@ export interface UpdateExerciseSetsInput {
   edits: SetEdit[]
   removeIds: string[]
   expected?: readonly SetRecord[]
+  rename?: { owner: string; name: string }
   /** Defaults to the current time. */
   now?: Timestamp
 }
@@ -29,6 +32,7 @@ export interface EditResult {
   snapshot: SetRecord[]
   /** True when the exercise slot has no active set left. */
   emptied: boolean
+  titleUndo?: { previous: ExerciseRecord; changedAt: Timestamp }
 }
 
 const nowIso = (): Timestamp => new Date().toISOString()
@@ -63,6 +67,41 @@ const slotSets = async (workoutId: string, exerciseOrder: number): Promise<SetRe
     .sort((a, b) => a.setNumber - b.setNumber)
 
 export class SetsChangedError extends Error {}
+export class HistoryExerciseNameError extends Error {}
+
+async function resolveExerciseName(
+  rename: NonNullable<UpdateExerciseSetsInput['rename']>,
+  first: SetRecord,
+  now: Timestamp,
+): Promise<{ id: string; undo?: EditResult['titleUndo'] }> {
+  const current = await db.exercises.get(first.exerciseId)
+  if (!current || !isActive(current)) throw new SetsChangedError()
+  const name = rename.name.trim().replace(/\s+/g, ' ')
+  const nameNorm = normalize(name)
+  if (!nameNorm || name.length > 80 || nameNorm.length > 80) {
+    throw new HistoryExerciseNameError('Informe um nome válido de até 80 caracteres.')
+  }
+  const sameExercise = nameNorm === current.nameNorm
+  const id = sameExercise ? current.id : exerciseId(rename.owner, name)
+  if (!sameExercise) {
+    const duplicate = await db.sets.where('workoutId').equals(first.workoutId).filter((set) =>
+      isActive(set) && set.exerciseId === id && set.exerciseOrder !== first.exerciseOrder,
+    ).first()
+    if (duplicate) throw new HistoryExerciseNameError('Esse exercício já está neste treino.')
+  }
+  const target = sameExercise ? current : await db.exercises.get(id)
+  if (target && isActive(target)) {
+    if (target.category !== current.category) {
+      throw new HistoryExerciseNameError('Esse nome já está cadastrado em outra categoria.')
+    }
+    if (!sameExercise || target.name === name) return { id }
+  }
+
+  const changedAt = target ? bump(target.updatedAt, now) : now
+  await db.exercises.put({ id, name, nameNorm, category: current.category, updatedAt: changedAt, deletedAt: null })
+  await db.outbox.add({ entity: 'exercises', entityId: id })
+  return { id, undo: sameExercise ? { previous: current, changedAt } : undefined }
+}
 
 export function assertCurrentSets(active: SetRecord[], expected?: readonly SetRecord[]): void {
   if (!expected) return
@@ -86,9 +125,12 @@ export async function updateExerciseSets(input: UpdateExerciseSetsInput): Promis
   const editById = new Map(input.edits.map((e) => [e.id, e]))
   const removed = new Set(input.removeIds)
 
-  return db.transaction('rw', [db.sets, db.outbox], async () => {
+  return db.transaction('rw', [db.sets, db.outbox, db.exercises], async () => {
     const active = await slotSets(input.workoutId, input.exerciseOrder)
     assertCurrentSets(active, input.expected)
+    const firstRemaining = active.find((set) => !removed.has(set.id))
+    const renamed = input.rename && firstRemaining
+      ? await resolveExerciseName(input.rename, firstRemaining, now) : undefined
     const snapshot: SetRecord[] = []
     const rows: SetRecord[] = []
     let number = 0
@@ -103,13 +145,15 @@ export async function updateExerciseSets(input: UpdateExerciseSetsInput): Promis
       const edit = editById.get(set.id)
       const reps = edit?.reps ?? set.reps
       const weightKg = edit?.weightKg ?? set.weightKg
-      if (set.setNumber === number && set.reps === reps && set.weightKg === weightKg) continue
+      const destination = renamed?.id ?? set.exerciseId
+      if (set.setNumber === number && set.reps === reps && set.weightKg === weightKg
+        && set.exerciseId === destination) continue
       snapshot.push(set)
-      rows.push({ ...set, setNumber: number, reps, weightKg, updatedAt: bump(set.updatedAt, now) })
+      rows.push({ ...set, exerciseId: destination, setNumber: number, reps, weightKg, updatedAt: bump(set.updatedAt, now) })
     }
     await db.sets.bulkPut(rows)
     await enqueue(rows.map((r) => r.id))
-    return { snapshot, emptied: number === 0 }
+    return { snapshot, emptied: number === 0, ...(renamed?.undo ? { titleUndo: renamed.undo } : {}) }
   })
 }
 
@@ -134,8 +178,20 @@ export async function removeExerciseSets(
 }
 
 /** Writes the snapshot rows back (values, `setNumber`, `deletedAt`) with a newer `updatedAt`. */
-export async function restoreSets(snapshot: SetRecord[], now: Timestamp = nowIso()): Promise<void> {
-  await db.transaction('rw', [db.sets, db.outbox], async () => {
+export async function restoreSets(
+  snapshot: SetRecord[],
+  now: Timestamp = nowIso(),
+  titleUndo?: EditResult['titleUndo'],
+): Promise<void> {
+  await db.transaction('rw', [db.sets, db.outbox, db.exercises], async () => {
+    if (titleUndo) {
+      const { previous, changedAt } = titleUndo
+      const currentExercise = await db.exercises.get(previous.id)
+      if (currentExercise?.updatedAt === changedAt) {
+        await db.exercises.put({ ...previous, updatedAt: bump(changedAt, now) })
+        await db.outbox.add({ entity: 'exercises', entityId: previous.id })
+      }
+    }
     const current = await db.sets.bulkGet(snapshot.map((s) => s.id))
     const rows = snapshot.map((s, i) => ({
       ...s,
