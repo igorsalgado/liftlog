@@ -665,7 +665,18 @@ async function finishWorkout() {
         :busy="decidingPlan"
         :decide="decide"
         @applied="planApplied"
-      />
+      >
+        <template v-if="plannedEntries.length > 0 && !card && !plannerOpen" #actions>
+          <button
+            ref="doneButton"
+            type="button"
+            class="treino__organize"
+            @click="organizing ? (organizing = false) : startOrganizing()"
+          >
+            {{ organizing ? 'Concluir' : 'Organizar' }}
+          </button>
+        </template>
+      </WorkoutPlanPanel>
       <PlannerBar
         v-if="plannerOpen"
         v-model:category="lastCategory"
@@ -684,16 +695,6 @@ async function finishWorkout() {
         @pick="onRepeat"
       />
 
-      <div v-if="plannedEntries.length > 0 && !card && !plannerOpen" class="treino__listbar">
-        <button
-          ref="doneButton"
-          type="button"
-          class="treino__organize"
-          @click="organizing ? (organizing = false) : startOrganizing()"
-        >
-          {{ organizing ? 'Concluir' : 'Organizar' }}
-        </button>
-      </div>
       <p class="visually-hidden" aria-live="polite">{{ announcement }}</p>
 
       <ul v-if="entries.length > 0" class="treino__list" aria-label="Exercícios de hoje">
@@ -838,12 +839,6 @@ async function finishWorkout() {
   font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
-}
-
-.treino__listbar {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: -4px;
 }
 
 .treino__organize {

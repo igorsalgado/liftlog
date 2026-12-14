@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Dialog as VanDialog } from 'vant'
 import 'vant/es/dialog/style'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { PlanContent, WorkoutPlan } from '@/api/workoutPlans'
 import { workoutPlanError } from '@/composables/useWorkoutPlans'
 import type { CachedWorkoutPlan } from '@/db/workoutPlans'
@@ -30,6 +30,8 @@ const editing = ref<WorkoutPlan>()
 const toCancel = ref<WorkoutPlan>()
 const showCancel = ref(false)
 const error = ref('')
+const canCancelToday = computed(() => props.todayPlan?.status === 'planned' && !props.started && !props.pending)
+const hasPlanDetails = computed(() => Boolean(props.todayPlan?.payload.note) || canCancelToday.value)
 
 function askCancel(plan: WorkoutPlan) {
   toCancel.value = plan
@@ -48,20 +50,27 @@ async function cancel() {
 </script>
 
 <template>
-  <section v-if="todayPlan" class="today-plan" aria-label="Plano de hoje">
-    <p v-if="todayPlan.slotsNeeded" role="status">
+  <section
+    v-if="todayPlan?.slotsNeeded || hasPlanDetails || $slots.actions"
+    class="today-plan" aria-label="Ações do treino de hoje"
+  >
+    <p v-if="todayPlan?.slotsNeeded" role="status">
       Libere {{ todayPlan.slotsNeeded }} vaga(s) para carregar o plano neste aparelho.
     </p>
-    <details v-if="todayPlan.payload.note || (todayPlan.status === 'planned' && !started && !pending)">
-      <summary>Detalhes do plano</summary>
-      <p v-if="todayPlan.payload.note">{{ todayPlan.payload.note }}</p>
-      <button
-        v-if="todayPlan.status === 'planned' && !started && !pending"
-        type="button" :disabled="!online || busy" @click="askCancel(todayPlan)"
-      >
-        Cancelar plano
-      </button>
-    </details>
+    <div v-if="hasPlanDetails || $slots.actions" class="today-plan__toolbar">
+      <details v-if="todayPlan && hasPlanDetails">
+        <summary>Detalhes do plano</summary>
+        <p v-if="todayPlan.payload.note">{{ todayPlan.payload.note }}</p>
+        <button
+          v-if="canCancelToday" type="button" :disabled="!online || busy" @click="askCancel(todayPlan)"
+        >
+          Cancelar plano
+        </button>
+      </details>
+      <div v-if="$slots.actions" class="today-plan__actions">
+        <slot name="actions" />
+      </div>
+    </div>
   </section>
 
   <Teleport :to="inboxBelow ?? 'body'" :disabled="!inboxBelow || !(active || todayPlan || finished)">
@@ -89,15 +98,28 @@ async function cancel() {
 </template>
 
 <style scoped>
-.today-plan:empty {
-  display: none;
+.today-plan__toolbar {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
+
+.today-plan__toolbar details {
+  flex: 1;
+  min-width: 0;
+}
+
+.today-plan__actions {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 .today-plan p {
   color: var(--muted);
   margin: 0;
   overflow-wrap: anywhere;
 }
-.today-plan summary, .today-plan button {
+.today-plan summary, .today-plan details button {
   min-height: 44px;
   cursor: pointer;
 }
@@ -105,15 +127,16 @@ async function cancel() {
   box-sizing: border-box;
   padding-block: 12px;
   color: var(--muted);
+  line-height: 20px;
 }
-.today-plan button {
+.today-plan details button {
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--accent);
   font: inherit;
 }
-.today-plan button:disabled {
+.today-plan details button:disabled {
   opacity: .5;
   cursor: default;
 }
