@@ -3,17 +3,23 @@ import { ConfigProvider as VanConfigProvider, Tabbar as VanTabbar, TabbarItem as
 import 'vant/es/config-provider/style'
 import 'vant/es/tabbar/style'
 import 'vant/es/tabbar-item/style'
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FlashMessage from '@/components/FlashMessage.vue'
+import PageRefresh from '@/components/PageRefresh.vue'
 import TabIcon, { type TabIconName } from '@/components/TabIcon.vue'
 import UpdatePrompt from '@/components/UpdatePrompt.vue'
+import { useFlash } from '@/composables/useFlash'
 import { useSessionSync } from '@/composables/useSessionSync'
 import { useAuthStore } from '@/stores/auth'
+import { useSyncStore } from '@/stores/sync'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const sync = useSyncStore()
+const flash = useFlash()
+const activePage = shallowRef<{ refresh?: () => Promise<boolean | undefined> }>()
 useSessionSync()
 
 // Nothing protected renders until the first navigation (and its auth guard) has settled.
@@ -33,6 +39,24 @@ const tabs: { to: string; label: string; icon: TabIconName; center?: boolean }[]
   { to: '/exportar', label: 'Exportar', icon: 'download' },
   { to: '/perfil', label: 'Perfil', icon: 'user' },
 ]
+
+const canPullToRefresh = computed(() => auth.isAuthenticated && tabs.some((tab) => tab.to === route.path))
+
+async function refreshPage() {
+  const page = activePage.value
+  try {
+    const outcome = await sync.syncNow()
+    if (page !== activePage.value || outcome === 'unauthorized') return
+    if (outcome === 'offline') {
+      flash.info('Sem conexão para atualizar.')
+      return
+    }
+    const failed = outcome !== 'ok' || await page?.refresh?.() === false
+    if (failed && page === activePage.value) flash.error('Não foi possível atualizar. Tente novamente.')
+  } catch {
+    if (page === activePage.value) flash.error('Não foi possível atualizar. Tente novamente.')
+  }
+}
 
 const themeVars = {
   primaryColor: 'var(--accent)',
@@ -54,7 +78,12 @@ const themeVars = {
       <img src="/icon.svg" alt="" width="96" height="96">
     </div>
     <template v-else>
-      <router-view />
+      <router-view v-slot="{ Component }">
+        <PageRefresh v-if="canPullToRefresh" :refresh="refreshPage">
+          <component :is="Component" ref="activePage" />
+        </PageRefresh>
+        <component :is="Component" v-else />
+      </router-view>
       <van-tabbar v-if="showTabbar" route :border="false" safe-area-inset-bottom aria-label="Navegação principal">
         <van-tabbar-item
           v-for="tab in tabs"

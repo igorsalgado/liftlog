@@ -84,8 +84,9 @@ const flash = useFlash()
 const initialPull = useInitialPull()
 const {
   drafts, todayPlan, upcoming, matching, targetByName, completion, pending: completing,
-  finished, busy: decidingPlan, decide, conclude,
+  finished, busy: decidingPlan, decide, conclude, refresh,
 } = useWorkoutPlans(userId, today, online, day)
+defineExpose({ refresh })
 let cardKey = 0
 let mounted = false
 let savingCard = false
