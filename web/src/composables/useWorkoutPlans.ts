@@ -69,8 +69,10 @@ export function useWorkoutPlans(
         if (controller.signal.aborted) return
         await cacheWorkoutPlan(database, owner, date, row)
       }
+      return controller.signal.aborted ? undefined : true
     } catch {
       // Cached plans remain available if the server is unreachable.
+      if (!controller.signal.aborted) return false
     }
   }
 
