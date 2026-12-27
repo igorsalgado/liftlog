@@ -29,7 +29,7 @@ const date = ref(initialDate && initialDate >= props.today ? initialDate : props
 const rows = ref(props.plan.payload.exercises.map(reviewExercise))
 const editing = ref(false)
 const changingDate = ref(date.value === props.unavailableDate)
-const askingDiscard = ref(false)
+const discardDialog = ref<HTMLDialogElement>()
 const error = ref('')
 const saving = ref(false)
 const preview = ref<Awaited<ReturnType<typeof previewWorkoutPlan>>>()
@@ -112,8 +112,11 @@ async function discard() {
   error.value = ''
   try {
     await props.decide(props.plan, 'discard')
+    discardDialog.value?.close()
     dialog.value?.close()
   } catch (err) {
+    // The message lives in the sheet footer, behind the pop-up.
+    discardDialog.value?.close()
     error.value = workoutPlanError(err)
   } finally {
     saving.value = false
@@ -166,17 +169,9 @@ async function discard() {
           <button type="button" class="review__link" :disabled="saving" @click="toggleEditor">
             {{ editing ? 'Ver resumo' : 'Ajustar treino' }}
           </button>
-          <details class="review__more">
-            <summary>Mais</summary>
-            <button type="button" class="review__danger" :disabled="!online || saving" @click="askingDiscard = true">
-              Descartar rascunho
-            </button>
-          </details>
-        </div>
-        <div v-if="askingDiscard" class="review__discard" role="group" aria-label="Confirmar descarte">
-          <p>Descartar esta sugestão?</p>
-          <button type="button" class="review__link" :disabled="saving" @click="askingDiscard = false">Voltar</button>
-          <button type="button" class="review__danger" :disabled="!online || saving" @click="discard">Descartar</button>
+          <button type="button" class="review__danger" :disabled="!online || saving" @click="discardDialog?.showModal()">
+            Descartar
+          </button>
         </div>
       </div>
 
@@ -191,6 +186,21 @@ async function discard() {
         </button>
       </footer>
     </form>
+
+    <!-- Native on purpose: a Vant dialog would open behind this sheet, which is in the top layer. -->
+    <dialog
+      ref="discardDialog" class="review__confirm" aria-labelledby="discard-title"
+      @cancel="saving && $event.preventDefault()"
+    >
+      <h3 id="discard-title">Descartar este treino?</h3>
+      <p class="review__secondary">A sugestão sai da sua lista.</p>
+      <div class="review__confirm-actions">
+        <button type="button" class="review__link" :disabled="saving" @click="discardDialog?.close()">Voltar</button>
+        <button type="button" class="review__danger" :disabled="!online || saving" @click="discard">
+          {{ saving ? 'Descartando…' : 'Descartar' }}
+        </button>
+      </div>
+    </dialog>
   </dialog>
 </template>
 
@@ -207,7 +217,7 @@ async function discard() {
   background: var(--surface);
   color: var(--text);
 }
-.review::backdrop {
+.review::backdrop, .review__confirm::backdrop {
   background: rgb(0 0 0 / 65%);
 }
 .review__form {
@@ -293,27 +303,20 @@ async function discard() {
   padding: 0;
   margin: 14px 0 0;
 }
-.review__tools, .review__discard {
+.review__tools {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
-}
-.review__tools {
   margin-top: 6px;
 }
-.review button, .review summary {
+.review button {
   min-height: 44px;
   padding: 6px 0;
   border: 0;
   background: transparent;
   font: inherit;
   cursor: pointer;
-}
-.review summary {
-  box-sizing: border-box;
-  padding-block: 12px;
 }
 .review button:disabled {
   opacity: .45;
@@ -325,8 +328,25 @@ async function discard() {
 .review__danger {
   color: var(--danger);
 }
-.review__more {
-  text-align: right;
+.review__confirm {
+  box-sizing: border-box;
+  width: min(calc(100% - 48px), 320px);
+  margin: auto;
+  padding: 20px 20px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+}
+.review .review__confirm h3 {
+  margin-bottom: 6px;
+  font-size: 18px;
+}
+.review__confirm-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
 }
 .review__footer {
   display: grid;
